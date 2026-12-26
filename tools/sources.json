@@ -1,0 +1,74 @@
+{
+  "obs.tar.gz": {
+    "url": "https://codeload.github.com/obsproject/obs-studio/tar.gz/33.0.3",
+    "sha256": "b0eff217a972e1dd9951ce24d66595c723dde847461b16de07eb33d75ec34659",
+    "target": "upstream/obs",
+    "probe": "libobs/obs.h"
+  },
+  "spout.tar.gz": {
+    "url": "https://codeload.github.com/Off-World-Live/obs-spout2-plugin/tar.gz/1.15.0",
+    "sha256": "2ae9f714f1bbecfb60da8026ffff09701ee526e7249de13003f507193fd491a2",
+    "target": "upstream/spout",
+    "probe": "source/win-spout.cpp"
+  },
+  "spout-sdk.tar.gz": {
+    "url": "https://codeload.github.com/leadedge/Spout2/tar.gz/a26f74a11d43ef74778d73b6741d6805462702c0",
+    "sha256": "ffe47ee39b7121cdbccdca4098c262fcb1f6e1d3e27d2e95dbddaf2c30cc8e04",
+    "target": "upstream/spout-sdk",
+    "probe": "SPOUTSDK/SpoutDirectX/SpoutDX/SpoutDX.cpp"
+  },
+  "distro.tar.gz": {
+    "url": "https://codeload.github.com/DistroAV/DistroAV/tar.gz/6.2.2",
+    "sha256": "645ec98e401b26f933a50023655d2899efaad8540c77cc9d03dec6144d17dd19",
+    "target": "upstream/distro",
+    "probe": "src/plugin-main.cpp"
+  },
+  "bili.tar.gz": {
+    "url": "https://codeload.github.com/zninggo/obs-kaibo/tar.gz/58c71144ee1c709c99e0b6f6f03643191f11f0c7",
+    "sha256": "e4d271eddb93bd1944e1cbe15d00d4b34c63f46f1117580993f9b004474be017",
+    "target": "upstream/bili",
+    "probe": "src/ui/dock.cpp"
+  },
+  "qt.zip": {
+    "url": "https://github.com/obsproject/obs-deps/releases/download/2026-10-23/windows-deps-qt6-2026-10-23-x64.zip",
+    "sha256": "78cd7a138464bb6edcdd3b85fcd63a5a7c69e369629963f3bc395bab74fb3f47",
+    "target": ".cache/qt",
+    "probe": "bin/Qt6Core.dll"
+  },
+  "deps.zip": {
+    "url": "https://github.com/obsproject/obs-deps/releases/download/2026-10-23/windows-deps-2026-10-23-x64.zip",
+    "sha256": "7508972a867a0ef68c26cd8bdba61fd999edd0a92fa9eb9585774de9bf51bfbe",
+    "target": ".cache/deps",
+    "probe": "lib/libcurl_imp.lib"
+  },
+  "sdk.zip": {
+    "url": "https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.cpp/10.0.26100.9457/microsoft.windows.sdk.cpp.10.0.26100.9457.nupkg",
+    "sha256": "1c8b332abba402808880ddba4d70e663f834ded44cf4771a2c191e9485e7cdcd",
+    "target": ".cache/sdk",
+    "probe": "c/Include/10.0.26100.0/um/Windows.h"
+  },
+  "sdklib.zip": {
+    "url": "https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.cpp.x64/10.0.26100.9457/microsoft.windows.sdk.cpp.x64.10.0.26100.9457.nupkg",
+    "sha256": "52bd17c63d3b6d268f385c358f34d0eb595b9c1deb3273855abd2ec5c095d132",
+    "target": ".cache/sdklib",
+    "probe": "c/um/x64/kernel32.lib"
+  },
+  "cmake.whl": {
+    "url": "https://files.pythonhosted.org/packages/7f/d9/f1693ab5e403ae010df8c7ec12c77b2671080ec5c158b37f8db78814be96/cmake-4.2.3-py3-none-win_amd64.whl",
+    "sha256": "0c55af0e1b2db232a94a7c34e89f25f3dbf410a4669b11134d07de0bd7aad03e",
+    "target": ".cache/cmake",
+    "probe": "cmake/data/bin/cmake.exe"
+  },
+  "ninja.whl": {
+    "url": "https://files.pythonhosted.org/packages/29/45/c0adfbfb0b5895aa18cec400c535b4f7ff3e52536e0403602fc1a23f7de9/ninja-1.13.0-py3-none-win_amd64.whl",
+    "sha256": "fb8ee8719f8af47fed145cced4a85f0755dd55d45b2bddaf7431fa89803c5f3e",
+    "target": ".cache/ninja",
+    "probe": "ninja-1.13.0.data/scripts/ninja.exe"
+  },
+  "brotli.tar.gz": {
+    "target": "upstream/brotli",
+    "sha256": "e310f77e41941c13340a95976fe66a8a95b01e783d430eeaf7a2f87e0a57dd0a",
+    "url": "https://files.pythonhosted.org/packages/f7/16/c92ca344d646e71a43b8bb353f0a6490d7f6e06210f8554c8f874e454285/brotli-1.2.0.tar.gz",
+    "probe": "c/include/brotli/decode.h"
+  }
+}
