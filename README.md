@@ -1,10 +1,24 @@
-# Rimliya Studio 0.1.2
+# Rimliya Studio for OBS
 
-面向 Windows x64、OBS Studio 33.0.3 的自用预览版。一个停靠面板控制 B 站直播、桌面弹幕、录制、Spout2 和 NDI®。只提供一个 OBS 插件 DLL，保留配套的语言、图标和主题文件。
+在 OBS Studio 的同一个停靠面板里管理 B 站开播、弹幕、录制、Spout2 和 NDI®。弹幕也可以放在桌面或副屏上，独立调整大小和透明度。
+
+这是适用于 **Windows x64 和 OBS Studio 33.0.3** 的第三方插件。插件在 OBS 菜单中显示为 **Rimliya Studio**。
+
+## 下载 [v0.1.2 预览版](https://github.com/Rimliya/Rimliya-OBS/releases/tag/v0.1.2)
+
+| 使用场景 | 下载 | 操作 |
+| --- | --- | --- |
+| 首次体验 | [便携体验包](https://github.com/Rimliya/Rimliya-OBS/releases/download/v0.1.2/Rimliya-Studio-0.1.2-OBS33-Win64.zip) | 完整解压，退出 OBS，运行「打开隔离体验版.cmd」 |
+| 系统插件目录已安装 0.1.1 | [一键更新包](https://github.com/Rimliya/Rimliya-OBS/releases/download/v0.1.2/Rimliya-Studio-0.1.2-Update.exe) | 下播并退出 OBS 后运行。再次运行可选择回退 |
+| 自行编译 | [含上游源码的压缩包](https://github.com/Rimliya/Rimliya-OBS/releases/download/v0.1.2/Rimliya-Studio-0.1.2-source.zip) | 按[构建说明](docs/BUILD.md)准备依赖 |
+
+插件 DLL 和更新程序均未签名。下载后可对照 [SHA-256 校验表](https://github.com/Rimliya/Rimliya-OBS/releases/download/v0.1.2/SHA256SUMS.txt) 核对文件。请勿在同一 OBS 实例中同时加载独立的 Kaibo、Spout2、DistroAV 或旧版 OBS-NDI。
 
 ## 日常版从 0.1.1 更新
 
-保存独立文件 `Rimliya-Studio-0.1.2-Update.exe`。下播后彻底退出 OBS，再双击更新程序，按 Windows 提示确认管理员权限。安装完成后重新打开 OBS。此程序仅适用于系统插件目录中的 Rimliya Studio 0.1.1，整套 36 个文件会先做校验。它只替换插件 DLL，不下载其他软件，不操作直播、账号、场景或推流配置。如果需要回退，退出 OBS 后再次运行同一文件，确认恢复 0.1.1。更新程序和插件 DLL 均未签名。
+双击 `Rimliya-Studio-0.1.2-Update.exe`，按 Windows 提示确认管理员权限。更新程序会先校验全部 36 个文件，再替换插件 DLL。它不会下载其他软件，也不会更改账号、场景或推流配置。完成后重新打开 OBS。已安装 0.1.2 的用户无需再次运行。
+
+## 弹幕和直播分区
 
 - **弹幕性能**  工作台和桌面窗复用可见文字，桌面窗也会复用描边。收到新消息就请求绘制。回看时，工作台会尽量停在正在阅读的消息上，桌面窗仍跟随最新弹幕。[查看新旧版对照测试](docs/performance/v0.1.2.md)
 - **工作台弹幕**可以上下拖动消息框底部的短横条。双击底边恢复默认高度。宽度跟随停靠栏。聚焦消息框后也可以按 ↑、↓ 和 Home 调整或复原。
@@ -40,7 +54,6 @@ pwsh -NoProfile -File .\prepare-preview.ps1 -Obs 'D:\Software\obs-studio'
 - 同一实例请不要并装 obs-kaibo、win-spout、distroav 或旧 obs-ndi。发现已知冲突时套件会拒绝加载，在 OBS 日志中记录冲突项。若原场景使用这些来源或滤镜，先备份，保留日常 OBS 作为回退入口。
 - 试用结束后关闭便携版，打开原来的 OBS 即可。体验版的账号数据在 preview\config\obs-studio\plugin_config\rimliya-obs。分享文件时只分享插件压缩包和配套源码，勿转发使用过的 preview。
 - 插件 DLL 未签名。主程序、libobs 和游戏捕获均来自原有官方安装，插件没有复制证书、改写捕获文件或注册根证书。本版没有进行反作弊网游实测。
-- 本次范围限三个插件、录制控制、统计和弹幕。自编 OBS、自动迁移、签名工具、FFmpeg 录后队列与自动更新留在原实施清单中。
 
 [构建和复测](docs/BUILD.md) · [来源与许可](docs/NOTICES.md)
 
