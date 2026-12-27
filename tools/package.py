@@ -12,7 +12,7 @@ root=Path(__file__).resolve().parents[1]
 os.chdir(root)
 dist=Path('dist')
 dist.mkdir(exist_ok=True)
-app='Rimliya-Studio-0.1.0'
+app='Rimliya-Studio-0.1.1'
 runtime=dist/(app+'-OBS33-Win64.zip')
 source=dist/(app+'-source.zip')
 lic=Path('licenses')
@@ -70,7 +70,7 @@ def main():
             src[x]=Path(x)
         for folder in ['src','tools','tests']:
             for f in Path(folder).rglob('*'):
-                if f.is_file() and f.suffix in {'.ps1','.cpp','.hpp','.py','.json'}:
+                if f.is_file() and f.suffix in {'.ps1','.cpp','.hpp','.h','.cs','.py','.json'}:
                     src[f.as_posix()]=f
         deps=json.loads(Path('tools/sources.json').read_text(encoding='utf-8-sig'))
         for name,d in deps.items():

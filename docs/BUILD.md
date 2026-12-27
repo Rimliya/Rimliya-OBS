@@ -14,6 +14,26 @@ python .\tools\package.py
 - build.ps1 用于单独的 PowerShell 子进程，MSVC、SDK 和 Qt 环境更改只在该进程内生效。编译命令用实际的 cl 输出检测本地化包含前缀，便于 Ninja 正确追踪头文件。构建时把上游 SpoutCopy.cpp 的 CP1252 署名注释转换为 UTF-8，避免中文编译环境下的 C4828 警告。
 - stage\plugins\rimliya-obs 是交付目录。build\offline 下的同名模块为断网模拟测试构建，build\rim-qa.dll 只用于驱动临时 OBS。不要部署 build 目录。
 
+## 0.1.1 独立界面测试与本地更新程序
+
+完成带 `-WithTests` 的构建和暂存后，可在项目根目录用单独的 PowerShell 进程运行下列命令。程序使用真实分区控件和弹幕界面、模拟直播间和临时偏好，不打开 OBS，不订阅网络弹幕，所有测试窗口均设置为不在屏幕上显示。
+
+~~~powershell
+$env:Path = "$PWD\.cache\qt\bin;$env:Path"
+$env:QT_PLUGIN_PATH = "$PWD\.cache\qt\plugins"
+.\build\studio-ui-tests.exe evidence\ui
+~~~
+
+可用进程环境变量 QT_SCALE_FACTOR 调整当前屏幕缩放的倍数。终端会打印实际比例。tests/standin 中的替身只用于独立界面测试。验证场景包括长分区列表、深浅主题、搜索、权限限制、边缘布局、点透、悬浮窗八方向缩放和重新载入时的尺寸。
+
+在 dist 中保留已发布的 Rimliya-Studio-0.1.0-OBS33-Win64.zip 和新生成的 0.1.1 插件包，再执行下列命令生成单文件更新程序。构建需 Windows .NET Framework 4.x x64 的 csc.exe。构建器核对基线摘要和暂存文件，在临时安装副本上演练升级、阻止写入、部分更新和回退。只有验证通过才会编译正式更新程序。
+
+~~~powershell
+python tools/build-update.py
+~~~
+
+更新程序内置两个版本的变更文件。目标路径固定在系统 ProgramData 下的 obs-studio\plugins\rimliya-obs。额外参数 --check 只读校验，返回 0 代表可更新，10 代表 OBS 在运行，11 代表已经更新，12 代表两份文件版本不一致，1 代表检查失败。
+
 ## 复测
 
 关闭其余 OBS，按顺序运行。自动复测只使用 .cache 内的专用便携环境。不要在这些目录登录或添加个人场景。脚本排除了 win-capture、win-dshow、win-wasapi，以避免实际捕获应用、相机和本机音频。空白对照与插件实验使用相同限制。

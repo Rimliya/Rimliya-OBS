@@ -219,6 +219,33 @@ ix=qss.index('/* The Go Live button')
 end=qss.index('/* The action bar',ix)
 qss=qss[:ix]+qss[ix:end].replace("brand","studio")+qss[end:]
 qss+='\n#KaiboDock QLabel, #KaiboDock QLineEdit, #KaiboDock QPushButton, #KaiboDock QToolButton { font-family: "Microsoft YaHei UI"; }\n'
+# The area delegate paints all rows. Keep the viewport, search and scroll bars
+# readable when the OBS host has an opposing QListView::item palette or border.
+qss=cut(qss,"QFrame#KbPopup QListWidget {","#KaiboDock QMenu {","""
+QFrame#KbPopup QLabel, QFrame#KbPopup QLineEdit, QFrame#KbPopup QPushButton {
+    font-family: "Microsoft YaHei UI";
+}
+QFrame#KbPopup QFrame#KbSearch QLineEdit {
+    placeholder-text-color: @ink-muted@; selection-background-color: @studio@; selection-color: @on-studio@;
+}
+QFrame#KbPopup QPushButton:hover { color: @ink@; border-color: @line-strong@; }
+QFrame#KbPopup QListWidget {
+    background: @surface@; color: @ink@; border: none; padding: 0; margin: 0; outline: none;
+    selection-background-color: @brand-soft@; selection-color: @brand-ink@;
+}
+QFrame#KbPopup QScrollBar:vertical {
+    background: transparent; width: 9px; border: none; margin: 0 1px 0 2px;
+}
+QFrame#KbPopup QScrollBar::handle:vertical {
+    background: @line-strong@; border: none; border-radius: 3px; min-height: 26px;
+}
+QFrame#KbPopup QScrollBar::handle:vertical:hover { background: @ink-muted@; }
+QFrame#KbPopup QScrollBar::add-line:vertical, QFrame#KbPopup QScrollBar::sub-line:vertical,
+QFrame#KbPopup QScrollBar::add-page:vertical, QFrame#KbPopup QScrollBar::sub-page:vertical {
+    height: 0; border: none; background: transparent;
+}
+
+""")
 save("theme/kaibo.qss",qss)
 # Collect each upstream translation table under one OBS lookup, fail closed on collisions.
 for lang in ('en-US','zh-CN','zh-TW'):

@@ -5,6 +5,7 @@
 #include "app/controller.hpp"
 #include <QCloseEvent>
 #include <QGuiApplication>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QPointer>
@@ -28,7 +29,8 @@ struct ChatLog {
     QSet<QString> known;
     QString state="未连接";
     bool online=false, demo=false;
-    int size=18, opacity=78;
+    static constexpr int defaultHeight=148;
+    int size=18, opacity=78, viewHeight=defaultHeight;
     void clear(){known.clear();rows.clear();}
     void append(QList<chat::Line> batch){
         for(auto &entry:batch){
@@ -40,6 +42,7 @@ struct ChatLog {
     }
 };
 static void paintChat(QPainter &p,QRectF bounds,const ChatLog &log,bool overlay,int scroll=0) {
+    if(bounds.isEmpty())return;
     p.save();p.setClipRect(bounds);
     const bool night=overlay||ink.dark;
     const auto textColor=overlay?QColor("#fafbfc"):ink.fg;
@@ -48,32 +51,51 @@ static void paintChat(QPainter &p,QRectF bounds,const ChatLog &log,bool overlay,
     int y=qRound(bounds.bottom());
     if(log.rows.isEmpty()){
         const auto c=overlay?QColor("#d8dce2"):ink.dim;
-        icon(p,Glyph::Chat,bounds.center()-QPointF(0,15),23,c);
-        type(p,{bounds.left(),bounds.center().y()+3,bounds.width(),25},
+        const bool compact=bounds.height()<56;
+        if(!compact)icon(p,Glyph::Chat,bounds.center()-QPointF(0,15),23,c);
+        type(p,{bounds.left(),bounds.center().y()+(compact?-12:3),bounds.width(),25},
             log.online?"等待新弹幕":log.demo?"样式预览":"连接直播间后显示弹幕",12,c,500,Qt::AlignCenter);
     }
     for(int i=int(log.rows.size())-1-scroll;i>=0 && y>bounds.top();--i){
         const auto &msg=log.rows.at(i);
         const QString name=msg.user+"  ";
-        QTextLayout tl(name+msg.text,fontAt(sz,500));
+        QString text=name+msg.text;
+        QTextLayout tl(text,fontAt(sz,500));
         QTextOption opt;opt.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);tl.setTextOption(opt);
         QTextCharFormat author;author.setForeground(nameColor);author.setFontWeight(650);
         QTextCharFormat body;body.setForeground(textColor);
-        const int split=int(name.size()),end=int(msg.text.size());
-        tl.setFormats({{0,split,author},{split,end,body}});
-        tl.beginLayout();
-        int h=0;
-        for(;;){
-            auto line=tl.createLine();if(!line.isValid())break;
-            line.setLineWidth(bounds.width());line.setPosition(QPointF(0,h));
-            h+=qCeil(line.height())+2;
+        const auto layout=[&]{
+            const int split=std::min(int(name.size()),int(text.size()));
+            tl.setText(text);
+            tl.setFormats({{0,split,author},{split,int(text.size())-split,body}});
+            tl.beginLayout();
+            int h=0;
+            for(;;){
+                auto line=tl.createLine();if(!line.isValid())break;
+                line.setLineWidth(bounds.width());line.setPosition(QPointF(0,h));
+                h+=qCeil(line.height())+2;
+            }
+            tl.endLayout();
+            return h;
+        };
+        int h=layout();
+        if(y-h<bounds.top()){
+            if(i!=log.rows.size()-1-scroll)break;
+            // A very small window must still show the newest message without half a line.
+            int last=0;
+            for(int n=1;n<tl.lineCount();++n){
+                const auto line=tl.lineAt(n);
+                if(line.y()+line.height()+2>bounds.height())break;
+                last=line.textStart();
+            }
+            const auto tail=QFontMetricsF(fontAt(sz,650)).elidedText(text.mid(last),Qt::ElideRight,bounds.width()-2);
+            text=text.left(last)+tail;
+            h=layout();
         }
-        tl.endLayout();
-        if(y-h<bounds.top()&&i!=log.rows.size()-1-scroll)break;
         y=std::max(qRound(bounds.top()),y-h);
         if(overlay){
             QTextCharFormat shade;shade.setForeground(QColor(7,10,15,200));
-            const QList<QTextLayout::FormatRange> format{{0,split+end,shade}};
+            const QList<QTextLayout::FormatRange> format{{0,int(text.size()),shade}};
             for(auto d:{QPointF(0,1.3),QPointF(.9,0),QPointF(-.9,0),QPointF(0,-.9)})
                 tl.draw(&p,QPointF(bounds.left(),y)+d,format);
         }
@@ -84,19 +106,71 @@ static void paintChat(QPainter &p,QRectF bounds,const ChatLog &log,bool overlay,
 }
 class ChatView final:public QWidget {
     ChatLog &data;
+    static constexpr int grip=16;
+    bool resizing=false,hover=false;
+    int startY=0,startHeight=0;
+    bool atGrip(QPoint pt)const{return pt.y()>=height()-grip;}
+    void setViewHeight(int value){
+        value=std::clamp(value,96,960);
+        if(minimumHeight()==value&&maximumHeight()==value)return;
+        data.viewHeight=value;setFixedHeight(value);
+        if(onHeight)onHeight();
+    }
+    void highlight(bool on){
+        if(hover==on)return;
+        hover=on;
+        setCursor(on?Qt::SizeVerCursor:Qt::ArrowCursor);
+        update();
+    }
 public:
     int offset=0;
+    std::function<void()> onHeight;
     explicit ChatView(ChatLog &log):data(log){
-        setObjectName("chatView");setFixedHeight(148);setAccessibleName("最近弹幕");
-        setToolTip("滚轮查看之前的弹幕，双击返回最新消息");
+        setObjectName("chatView");setViewHeight(log.viewHeight);
+        setMouseTracking(true);setFocusPolicy(Qt::StrongFocus);
+        setAccessibleName("最近弹幕");
+        setAccessibleDescription("拖动底边或按方向键调整高度，双击底边恢复默认高度");
+        setToolTip("拖动底边调整高度，双击底边复原\n滚轮回看弹幕，双击内容返回最新");
     }
     void paintEvent(QPaintEvent*) override {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
         box(p,rect(),ink.paper,12,ink.border);
-        paintChat(p,QRectF(rect()).adjusted(12,10,-12,-10),data,false,offset);
+        paintChat(p,QRectF(rect()).adjusted(12,10,-12,-grip),data,false,offset);
         if(offset) {
             box(p,{double(width()-84),7,76,21},ink.sun,9);
             type(p,{double(width()-84),7,76,21},"双击回到底部",10,ink.coal,600,Qt::AlignCenter);
+        }
+        const bool active=hover||resizing||hasFocus();
+        p.setPen(QPen(active?ink.focus:alpha(ink.dim,140),active?4:3,Qt::SolidLine,Qt::RoundCap));
+        p.drawLine(QPointF(width()/2.-17,height()-7.5),QPointF(width()/2.+17,height()-7.5));
+    }
+    void mousePressEvent(QMouseEvent *e)override{
+        if(e->button()!=Qt::LeftButton||!atGrip(e->pos())){e->ignore();return;}
+        resizing=true;highlight(true);startY=qRound(e->globalPosition().y());startHeight=height();
+    }
+    void mouseMoveEvent(QMouseEvent *e)override{
+        if(resizing&&e->buttons().testFlag(Qt::LeftButton))
+            setViewHeight(startHeight+qRound(e->globalPosition().y())-startY);
+        else{resizing=false;highlight(atGrip(e->pos()));}
+    }
+    void mouseReleaseEvent(QMouseEvent *e)override{
+        if(e->button()!=Qt::LeftButton)return;
+        resizing=false;highlight(rect().contains(e->pos())&&atGrip(e->pos()));
+        update();
+    }
+    void leaveEvent(QEvent*)override{if(!resizing)highlight(false);}
+    void mouseDoubleClickEvent(QMouseEvent *e)override{
+        if(e->button()!=Qt::LeftButton)return;
+        resizing=false;
+        if(atGrip(e->pos())){setViewHeight(ChatLog::defaultHeight);highlight(false);}
+        else{offset=0;update();}
+    }
+    void keyPressEvent(QKeyEvent *e)override{
+        switch(e->key()){
+        case Qt::Key_Up:setViewHeight(height()-12);break;
+        case Qt::Key_Down:setViewHeight(height()+12);break;
+        case Qt::Key_Home:setViewHeight(ChatLog::defaultHeight);break;
+        default:QWidget::keyPressEvent(e);break;
         }
     }
     void wheelEvent(QWheelEvent *e)override{
@@ -105,13 +179,40 @@ public:
         if(!d||next==offset){e->ignore();return;}
         offset=next;e->accept();update();
     }
-    void mouseDoubleClickEvent(QMouseEvent*) override{offset=0;update();}
 };
 class FloatChat final:public QWidget {
     ChatLog &data;
     QPoint pressPoint;
     QRect anchor;
-    bool resizing=false,dragging=false;
+    static constexpr int grip=8,corner=20;
+    Qt::Edges resizing;
+    bool dragging=false;
+    Qt::Edges hitTest(QPoint pt)const{
+        const int x=pt.x(),y=pt.y();
+        const bool inCorner=std::min(x,width()-1-x)<corner&&std::min(y,height()-1-y)<corner;
+        const int d=inCorner?corner:grip;
+        Qt::Edges result;
+        if(x<d)result|=Qt::LeftEdge;
+        else if(x>=width()-d)result|=Qt::RightEdge;
+        if(y<d)result|=Qt::TopEdge;
+        else if(y>=height()-d)result|=Qt::BottomEdge;
+        return result;
+    }
+    void cursorFor(Qt::Edges edges){
+        const bool horizontal=edges.testFlag(Qt::LeftEdge)||edges.testFlag(Qt::RightEdge);
+        const bool vertical=edges.testFlag(Qt::TopEdge)||edges.testFlag(Qt::BottomEdge);
+        if(horizontal&&vertical)
+            setCursor(edges.testFlag(Qt::LeftEdge)==edges.testFlag(Qt::TopEdge)?Qt::SizeFDiagCursor:Qt::SizeBDiagCursor);
+        else setCursor(horizontal?Qt::SizeHorCursor:vertical?Qt::SizeVerCursor:Qt::SizeAllCursor);
+    }
+    QRect resized(QPoint delta)const{
+        QRect r=anchor;
+        if(resizing.testFlag(Qt::LeftEdge))r.setLeft(std::min(anchor.left()+delta.x(),anchor.right()-minimumWidth()+1));
+        if(resizing.testFlag(Qt::RightEdge))r.setRight(std::max(anchor.right()+delta.x(),anchor.left()+minimumWidth()-1));
+        if(resizing.testFlag(Qt::TopEdge))r.setTop(std::min(anchor.top()+delta.y(),anchor.bottom()-minimumHeight()+1));
+        if(resizing.testFlag(Qt::BottomEdge))r.setBottom(std::max(anchor.bottom()+delta.y(),anchor.top()+minimumHeight()-1));
+        return r;
+    }
     Button *lockBtn,*dismiss;
     static Button *topButton(QWidget *owner,QString name,QString hint,Glyph glyph){
         auto *b=new Button(name,"",Button::Top,glyph);b->setParent(owner);
@@ -126,16 +227,19 @@ public:
         setAttribute(Qt::WA_TranslucentBackground);
         setAttribute(Qt::WA_ShowWithoutActivating);
         setAttribute(Qt::WA_QuitOnClose,false);setMouseTracking(true);
-        setMinimumSize(248,122);resize(384,300);
+        syncMinimum();resize(384,300);
         lockBtn=topButton(this,"floatLock","锁定并点透，在 OBS 弹幕页解锁",Glyph::Unlock);
         dismiss=topButton(this,"floatClose","隐藏悬浮窗",Glyph::Close);
         connect(lockBtn,&QAbstractButton::clicked,this,[this]{if(onLock)onLock();});
         connect(dismiss,&QAbstractButton::clicked,this,[this]{if(onClose)onClose();});
     }
+    void syncMinimum(){
+        setMinimumSize(184,std::max(92,QFontMetrics(fontAt(data.size,500)).height()+67));
+    }
     void position(QScreen *display){
         auto r=display?display->availableGeometry():QGuiApplication::primaryScreen()->availableGeometry();
-        resize(std::min(384,r.width()),std::min(300,r.height()));
-        move(r.right()-width()-26,r.top()+60);
+        resize(size().boundedTo(r.size()));
+        move(std::max(r.left(),r.right()+1-width()-26),std::max(r.top(),std::min(r.top()+60,r.bottom()+1-height())));
     }
     void ensureVisible(){
         const QRect title(x(),y(),width(),40);
@@ -147,6 +251,7 @@ public:
     }
     void apply(bool passThrough){
         const QRect previous=geometry();
+        resizing={};dragging=false;unsetCursor();
         locked=passThrough;
         setAttribute(Qt::WA_TransparentForMouseEvents,locked);
         setWindowFlag(Qt::WindowTransparentForInput,locked);
@@ -167,6 +272,14 @@ public:
     void paintEvent(QPaintEvent*)override{
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
         const int opacity=qRound(data.opacity*2.55);
+        // Windows forwards clicks through zero-alpha pixels on layered windows.
+        // Keep the entire resize rim hittable, including the transparent corners.
+        if(!locked){
+            const QRect middle=rect().adjusted(grip,grip,-grip,-grip);
+            QRegion rim=QRegion(rect())-QRegion(middle);
+            for(int x:{0,width()-corner})for(int y:{0,height()-corner})rim+=QRect(x,y,corner,corner);
+            p.save();p.setClipRegion(rim);p.fillRect(rect(),QColor(0,0,0,1));p.restore();
+        }
         if(opacity>0) box(p,rect(),QColor(15,18,23,opacity),14,QColor(219,232,243,opacity/4));
         if(!locked) {
             QPainterPath clip;clip.addRoundedRect(rect(),14,14);
@@ -177,13 +290,14 @@ public:
             type(p,{39,0,70,40},"B 站弹幕",13,ink.white,650);
             const QColor sc=data.demo?ink.sun:data.online?QColor("#61dfb2"):QColor("#adb7c4");
             p.setPen(Qt::NoPen);p.setBrush(sc);p.drawEllipse(QPointF(111,20),3,3);
-            type(p,{120,0,double(width()-193),40},data.state,11,sc,500);
+            if(width()>=230)type(p,{120,0,double(width()-193),40},data.state,11,sc,500);
             p.setPen(QPen(QColor(245,245,245,140),1.2,Qt::SolidLine,Qt::RoundCap));
             p.drawLine(width()-15,height()-7,width()-7,height()-15);
             p.drawLine(width()-10,height()-7,width()-7,height()-10);
         }
-        paintChat(p,QRectF(rect()).adjusted(15,locked?10:50,-15,-12),data,true);
-        if(locked&&!data.online && !data.rows.empty()) {
+        const bool badge=locked&&!data.online&&!data.rows.empty();
+        paintChat(p,QRectF(rect()).adjusted(15,locked?(badge?31:10):46,-15,locked?-10:-15),data,true);
+        if(badge) {
             box(p,{9,6,100,21},ink.coal,8);
             type(p,{9,6,100,21},data.demo?"样式预览":"未连接",11,ink.sun,600,Qt::AlignCenter);
         }
@@ -197,17 +311,22 @@ public:
     void mousePressEvent(QMouseEvent *e)override{
         if(locked||e->button()!=Qt::LeftButton)return;
         pressPoint=e->globalPosition().toPoint();anchor=geometry();
-        resizing=e->position().x()>width()-22&&e->position().y()>height()-22;
-        dragging=!resizing;
+        resizing=hitTest(e->pos());dragging=!resizing;
+        cursorFor(resizing);
     }
     void mouseMoveEvent(QMouseEvent *e)override{
         if(locked)return;
-        auto d=e->globalPosition().toPoint()-pressPoint;
-        if(resizing)resize(anchor.size()+QSize(d.x(),d.y()));
-        else if(dragging)move(anchor.topLeft()+d);
-        else setCursor((e->position().x()>width()-22&&e->position().y()>height()-22)?Qt::SizeFDiagCursor:Qt::SizeAllCursor);
+        if(!e->buttons().testFlag(Qt::LeftButton)){dragging=false;resizing={};}
+        const QPoint delta=e->globalPosition().toPoint()-pressPoint;
+        if(resizing)setGeometry(resized(delta));
+        else if(dragging)move(anchor.topLeft()+delta);
+        else cursorFor(hitTest(e->pos()));
     }
-    void mouseReleaseEvent(QMouseEvent*)override{resizing=dragging=false;ensureVisible();}
+    void mouseReleaseEvent(QMouseEvent *e)override{
+        if(locked||e->button()!=Qt::LeftButton)return;
+        resizing={};dragging=false;ensureVisible();
+        cursorFor(hitTest(e->pos()));
+    }
 };
 
 using Live=kaibo::LiveController;
@@ -227,6 +346,7 @@ class ChatSession final:public QObject {
     std::jthread reader;
     void remember(){
         if(window->isVisible())settings.setValue("geometry",window->saveGeometry());
+        settings.setValue("viewHeight",data.viewHeight);
         settings.setValue("font",data.size);settings.setValue("opacity",data.opacity);settings.sync();
     }
     void redraw(){
@@ -254,8 +374,8 @@ class ChatSession final:public QObject {
         lock->setEnabled(visible);lock->setChecked(visible&&pass);
         if(visible){
             window->apply(pass);
-            hint->setText(pass?"关闭「鼠标点透」后可拖动悬浮窗。":
-                window->protection?"拖动右下角缩放。已请求排除录屏。":"系统未能排除录屏，请先检查预览。");
+            hint->setText(pass?"关闭「鼠标点透」后，可拖动边框调整大小。":
+                window->protection?"拖动边框或四角调整大小。已请求排除录屏。":"拖动边框调整大小。系统未能排除录屏，请检查预览。");
         }else{
             remember();window->hide();
             hint->setText("使用显示器采集时，请先检查预览。");
@@ -327,7 +447,7 @@ class ChatSession final:public QObject {
         auto *b=label(QString::number(value)+unit,"caption");b->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Preferred);b->setFixedWidth(41);b->setAlignment(Qt::AlignRight|Qt::AlignVCenter);l->addWidget(b);
         connect(e,&QSlider::valueChanged,this,[this,b,unit,key](int n){
             b->setText(QString::number(n)+unit);
-            if(key=="chatFont")data.size=n;else data.opacity=n;
+            if(key=="chatFont"){data.size=n;window->syncMinimum();}else data.opacity=n;
             window->update();save.start(450);
         });
         box->layout()->addWidget(band);return e;
@@ -336,9 +456,11 @@ public:
     ChatSession(QVBoxLayout *page,Live *ctrl):QObject(page->parentWidget()),live(ctrl),
         settings(owned(obs_module_config_path("danmaku.ini")),QSettings::IniFormat),window(std::make_unique<FloatChat>(data)) {
         setObjectName("studioChatService");
+        data.viewHeight=std::clamp(settings.value("viewHeight",ChatLog::defaultHeight).toInt(),96,960);
         data.size=std::clamp(settings.value("font",18).toInt(),12,32);
         data.opacity=std::clamp(settings.value("opacity",78).toInt(),0,96);
         save.setSingleShot(true);connect(&save,&QTimer::timeout,this,[this]{remember();});
+        window->syncMinimum();
         if(!window->restoreGeometry(settings.value("geometry").toByteArray()))
             window->position(QGuiApplication::primaryScreen());
         window->onGeometry=[this]{if(!stopped)save.start(550);};
@@ -364,6 +486,7 @@ public:
         auto *wipe=button("chatClear","清空",Button::Link,[this]{clear();});
         wipe->setFixedWidth(34);stripLine->addWidget(wipe);page->addWidget(strip);
         view=new ChatView(data);page->addWidget(view);
+        view->onHeight=[this]{if(!stopped)save.start(450);};
         section(page,"桌面悬浮窗","OVERLAY",button("chatRecall","找回窗口",Button::Link,[this]{
             window->position(view->screen());showFloat(true,false);
         },Glyph::Expand));

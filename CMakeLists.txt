@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(rimliya-obs VERSION 0.1.0 LANGUAGES C CXX)
+project(rimliya-obs VERSION 0.1.1 LANGUAGES C CXX)
 # CMake can interpret UTF-8 diagnostics from the Chinese toolchain as CP936.
 # Ninja then silently ignores header dependencies. Use the real compiler probe.
 if(MSVC AND EXISTS "${CMAKE_CURRENT_BINARY_DIR}/generated/include-prefix.txt")
@@ -41,8 +41,8 @@ add_library(distro STATIC ${ndisrc} "${G}/ndi/config-notifier.h")
 target_link_libraries(distro PUBLIC host)
 target_include_directories(distro PUBLIC "${G}/ndi" PRIVATE "${U}/distro/src" "${U}/distro/lib/ndi")
 file(GLOB core "${B}/core/*.cpp" "${B}/app/*.cpp" "${B}/ui/*.cpp" "${B}/app/*.hpp" "${B}/ui/*.hpp")
-list(REMOVE_ITEM core "${B}/app/controller.cpp" "${B}/ui/dock.cpp" "${B}/ui/theme.cpp")
-add_library(kaibo STATIC ${core} "${G}/bili-theme.cpp" "${G}/bili-controller.cpp" "${G}/bili-dock.cpp" "${G}/bili-adapter.cpp" "${B}/vendor/json11/json11.cpp" "${B}/vendor/qrcodegen/qrcodegen.cpp")
+list(REMOVE_ITEM core "${B}/ui/area_picker.cpp" "${B}/app/controller.cpp" "${B}/ui/dock.cpp" "${B}/ui/theme.cpp")
+add_library(kaibo STATIC src/area-picker.cpp ${core} "${G}/bili-theme.cpp" "${G}/bili-controller.cpp" "${G}/bili-dock.cpp" "${G}/bili-adapter.cpp" "${B}/vendor/json11/json11.cpp" "${B}/vendor/qrcodegen/qrcodegen.cpp")
 target_include_directories(kaibo PUBLIC "${B}")
 target_link_libraries(kaibo PUBLIC host "${D}/lib/libcurl_imp.lib" crypt32)
 file(GLOB brotlifiles "${U}/brotli/c/common/*.c" "${U}/brotli/c/dec/*.c")
@@ -61,6 +61,16 @@ if(RIM_TESTS)
   add_subdirectory(upstream/bili/tests kaibo-tests)
   add_executable(chat-tests tests/chat-tests.cpp)
   target_link_libraries(chat-tests PRIVATE chat-feed)
+  add_executable(chat-bench tests/chat-bench.cpp tests/standin/app/controller.hpp src/chat-ui.cpp)
+  target_include_directories(chat-bench PRIVATE tests/standin src)
+  target_link_libraries(chat-bench PRIVATE Qt6::Widgets)
+  # Run the actual picker and chat widgets without OBS, network, GPU capture or user settings.
+  add_executable(studio-ui-tests tests/studio-ui-tests.cpp tests/standin/app/controller.hpp
+    src/chat-ui.cpp src/area-picker.cpp "${B}/ui/area_picker.hpp" "${B}/ui/widgets.cpp" "${B}/ui/widgets.hpp"
+    "${G}/bili-theme.cpp" "${B}/core/areas.cpp" "${B}/core/text.cpp"
+    "${B}/vendor/json11/json11.cpp" "${B}/vendor/qrcodegen/qrcodegen.cpp")
+  target_include_directories(studio-ui-tests PRIVATE tests/standin src "${B}")
+  target_link_libraries(studio-ui-tests PRIVATE Qt6::Widgets Qt6::Svg)
   # A QA-only alternative link target. The fixture resolves CurlTransport
   # before the static Kaibo archive is scanned. Never installed.
   add_library(offline-studio MODULE src/plugin-main.cpp src/panel.cpp src/chat-ui.cpp tests/bili-transport.cpp)
