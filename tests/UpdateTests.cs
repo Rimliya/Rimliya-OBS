@@ -28,8 +28,8 @@ internal static class UpdateTests
         string root = Path.GetFullPath("lab");
         if (!File.Exists("LAB-MARKER") || !Directory.Exists(root) ||
             (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) return 2;
-        string css = Path.Combine(root, StudioUpdate.Targets[0]);
-        string dll = Path.Combine(root, StudioUpdate.Targets[1]);
+        string css = Path.Combine(root, @"data\theme\kaibo.qss");
+        string dll = Path.Combine(root, StudioUpdate.Targets[0]);
         string untouched = Path.Combine(root, @"data\theme\tokens.json");
         Func<StudioUpdate.State> inspect = () => StudioUpdate.Inspect(root, true, null);
         Action install = () => StudioUpdate.Apply(root, true, () => false);
@@ -38,11 +38,16 @@ internal static class UpdateTests
         ExpectFailure(() => StudioUpdate.Apply(root, true, () => true), "OBS running blocks before write");
         Verify(inspect() == StudioUpdate.State.Original, "blocked update leaves baseline intact");
         int count = 0;
-        ExpectFailure(() => StudioUpdate.Apply(root, true, () => ++count == 3), "OBS launch between swaps");
-        Verify(inspect() == StudioUpdate.State.Original, "restore CSS when OBS starts mid-update");
+        ExpectFailure(() => StudioUpdate.Apply(root, true, () => ++count == 2), "OBS launch before swap");
+        Verify(inspect() == StudioUpdate.State.Original, "original unchanged if OBS starts mid-update");
         using (File.Open(dll, FileMode.Open, FileAccess.Read, FileShare.Read))
             ExpectFailure(install, "locked DLL blocks replacement");
         Verify(inspect() == StudioUpdate.State.Original, "rollback on locked DLL");
+        byte[] dllBytes = File.ReadAllBytes(dll);
+        File.AppendAllText(dll, "changed");
+        ExpectFailure(install, "refuse an unknown DLL");
+        Verify(File.ReadAllBytes(dll).Length == dllBytes.Length + 7, "preserve unknown DLL");
+        File.WriteAllBytes(dll, dllBytes);
         byte[] original = File.ReadAllBytes(css);
         File.AppendAllText(css, "local override");
         ExpectFailure(install, "unknown edited CSS is preserved");
@@ -53,15 +58,15 @@ internal static class UpdateTests
         ExpectFailure(install, "unknown unchanged resource is preserved");
         File.WriteAllBytes(untouched, extra);
         install();
-        Verify(inspect() == StudioUpdate.State.Updated, "0.1.0 to 0.1.1 matches all packaged bytes");
+        Verify(inspect() == StudioUpdate.State.Updated, "0.1.1 to 0.1.2 matches all packaged bytes");
         install();
         Verify(inspect() == StudioUpdate.State.Updated, "repeated forward apply is idempotent");
-        File.WriteAllBytes(css, original);
-        Verify(inspect() == StudioUpdate.State.Interrupted, "recognize interrupted update");
-        install();
-        Verify(inspect() == StudioUpdate.State.Updated, "finish known partial update");
+        ExpectFailure(() => StudioUpdate.Apply(root, false, () => true), "OBS running blocks restore");
+        Verify(inspect() == StudioUpdate.State.Updated, "blocked rollback preserves 0.1.2");
         restore();
-        Verify(inspect() == StudioUpdate.State.Original, "0.1.1 to 0.1.0 restores all 36 files");
+        Verify(inspect() == StudioUpdate.State.Original, "0.1.2 to 0.1.1 restores all 36 files");
+        restore();
+        Verify(inspect() == StudioUpdate.State.Original, "repeated restore is idempotent");
         Verify(Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length == 36, "no extra files remain");
         return 0;
     }

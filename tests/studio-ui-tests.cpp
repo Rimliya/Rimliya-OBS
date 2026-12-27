@@ -153,6 +153,17 @@ static void areas(){
     picker.hide();
 }
 
+static bool hasChatInk(const QImage &image,QColor expected,int top=12){
+    const auto dpr=image.devicePixelRatio();
+    int count=0;
+    for(int y=qCeil(top*dpr);y<image.height()-qCeil(17*dpr);++y)
+        for(int x=qCeil(12*dpr);x<image.width()-qCeil(12*dpr);++x){
+            const QColor c=image.pixelColor(x,y);
+            if(c.alpha()>240&&qAbs(c.red()-expected.red())<12&&qAbs(c.green()-expected.green())<12&&
+               qAbs(c.blue()-expected.blue())<12&&++count>5)return true;
+        }
+    return false;
+}
 static void chat(){
     studio::ink.select(false);
     kaibo::LiveController live;
@@ -184,6 +195,14 @@ static void chat(){
         drag(view,{view->width()/2,old-5},{0,82});
         check(view->height()==old+82,"resize dock by dragging lower edge");
         shot(view,"chat-resized");
+        const auto light=view->grab().toImage();
+        check(hasChatInk(light,studio::ink.fg)&&hasChatInk(light,QColor("#796100")),"light chat text and nickname colors");
+        studio::ink.select(true);view->update();settle();
+        const auto dark=view->grab().toImage();
+        check(hasChatInk(dark,studio::ink.fg)&&hasChatInk(dark,QColor("#ffe66c")),"dark palette invalidates cached rows");
+        shot(view,"chat-dark");
+        studio::ink.select(false);view->update();settle();
+        check(view->grab().toImage()==light,"returning to light palette restores cached appearance");
         mouse(view,QEvent::MouseButtonDblClick,view->mapToGlobal(QPoint(view->width()/2,view->height()-6)),Qt::LeftButton);
         settle();
         check(view->height()==old,"double click to reset dock height");
@@ -209,6 +228,9 @@ static void chat(){
             check(overlay->geometry()==expected,qPrintable(QString("resize edge/corner (%1,%2), opposite edge fixed").arg(x).arg(y)));
         }
         shot(overlay,"overlay-resized");
+        const auto wide=overlay->grab().toImage();
+        check(hasChatInk(wide,QColor("#ffe66c"),50)&&hasChatInk(wide,QColor("#fafbfc"),50),"overlay has outlined messages");
+        check(overlay->grab().toImage()==wide,"warm overlay pixels are stable");
         const QRect full=overlay->geometry();
         drag(overlay,{4,4},{1000,1000});
         check(overlay->size()==overlay->minimumSize()&&overlay->geometry().bottomRight()==full.bottomRight(),"resize clamps without moving opposite corner");
@@ -217,9 +239,18 @@ static void chat(){
         check(overlay->height()>=QFontMetrics(studio::fontAt(32,500)).height()+61,"smallest window fits one line at maximum font");
         shot(overlay,"overlay-compact");
         font->setValue(18);overlay->setGeometry(full);settle();
+        check(overlay->grab().toImage()==wide,"resizing and restoring font drops compact row");
+        press("chatClear");
+        check(!hasChatInk(overlay->grab().toImage(),QColor("#ffe66c"),50)&&view->property("messageCount").toInt()==0,
+              "clear removes cached preview");
+        press("chatDemo");press("chatDemo");
+        check(overlay->grab().toImage()==wide,"recreated preview has all four distinct rows");
         auto *opacity=body->findChild<QSlider*>("chatOpacity");
         opacity->setValue(0);settle();
         auto image=overlay->grab().toImage();
+        check(hasChatInk(image,QColor("#fafbfc"),50)&&hasChatInk(image,QColor("#ffe66c"),50),
+              "zero-opacity background retains text");
+        shot(overlay,"overlay-transparent");
         check(image.pixelColor(3,image.height()/2).alpha()>0,"transparent overlay retains clickable rim");
         const QRect before=overlay->geometry();
         drag(overlay,{1,overlay->height()/2},{23,0});

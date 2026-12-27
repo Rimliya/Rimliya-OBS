@@ -12,7 +12,8 @@ root=Path(__file__).resolve().parents[1]
 os.chdir(root)
 dist=Path('dist')
 dist.mkdir(exist_ok=True)
-app='Rimliya-Studio-0.1.1'
+version='0.1.2'
+app=f'Rimliya-Studio-{version}'
 runtime=dist/(app+'-OBS33-Win64.zip')
 source=dist/(app+'-source.zip')
 lic=Path('licenses')
@@ -28,7 +29,7 @@ for file,name in [('upstream/bili/src/vendor/qrcodegen/qrcodegen.cpp','Nayuki-QR
     first=Path(file).read_text(encoding='utf-8-sig').split('*/',1)[0]
     (lic/(name+'.txt')).write_text(first+'*/\n',encoding='utf-8')
 shutil.copyfile('upstream/bili/LICENSE','LICENSE')
-shared=[Path(x) for x in ['README.md','docs/BUILD.md','docs/NOTICES.md','LICENSE','prepare-preview.ps1','打开隔离体验版.cmd']]
+shared=[Path(x) for x in ['README.md','docs/BUILD.md','docs/NOTICES.md','docs/performance/v0.1.2.md','LICENSE','prepare-preview.ps1','打开隔离体验版.cmd']]
 shared+=sorted(lic.glob('*.txt'))+sorted(lic.glob('*.md'))
 files={f.as_posix():f for f in shared}
 for f in Path('stage/plugins').rglob('*'):
@@ -39,7 +40,9 @@ dll='plugins/rimliya-obs/rimliya-obs.dll'
 assert [k for k in files if k.endswith('.dll')]==[dll]
 assert 'plugins/rimliya-obs/data/theme/tokens.json' in files
 assert 'plugins/rimliya-obs/data/locale/zh-CN.ini' in files
-assert b'RIM_FAKE_SESSION_ONLY' not in files[dll].read_bytes()
+payload=files[dll].read_bytes()
+if b'RIM_FAKE_SESSION_ONLY' in payload or f'Studio {version} | Kaibo '.encode('ascii') not in payload:
+    raise ValueError('Staged DLL is a test build or a different version. Rebuild before packaging.')
 def digest(p):
     with p.open('rb') as f:
         import hashlib

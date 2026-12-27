@@ -166,7 +166,7 @@ bool obs_module_load() {
     }
     obs_frontend_add_event_callback(onEvent,nullptr);
     initialized=true;
-    obs_log(LOG_INFO,"Studio 0.1.1 | Kaibo 1.2.1+ | Spout2 1.15.0 static D3D11=%d | DistroAV 6.2.2 NDI=%s",
+    obs_log(LOG_INFO,"Studio 0.1.2 | Kaibo 1.2.1+ | Spout2 1.15.0 static D3D11=%d | DistroAV 6.2.2 NDI=%s",
             caps.spoutVideo,qPrintable(caps.ndiVersion.isEmpty()?QStringLiteral("unavailable"):caps.ndiVersion));
     return true;
 }

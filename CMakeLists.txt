@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(rimliya-obs VERSION 0.1.1 LANGUAGES C CXX)
+project(rimliya-obs VERSION 0.1.2 LANGUAGES C CXX)
 # CMake can interpret UTF-8 diagnostics from the Chinese toolchain as CP936.
 # Ninja then silently ignores header dependencies. Use the real compiler probe.
 if(MSVC AND EXISTS "${CMAKE_CURRENT_BINARY_DIR}/generated/include-prefix.txt")
@@ -61,9 +61,17 @@ if(RIM_TESTS)
   add_subdirectory(upstream/bili/tests kaibo-tests)
   add_executable(chat-tests tests/chat-tests.cpp)
   target_link_libraries(chat-tests PRIVATE chat-feed)
-  add_executable(chat-bench tests/chat-bench.cpp tests/standin/app/controller.hpp src/chat-ui.cpp)
-  target_include_directories(chat-bench PRIVATE tests/standin src)
-  target_link_libraries(chat-bench PRIVATE Qt6::Widgets)
+  function(add_chat_benchmark target ui)
+    add_executable(${target} tests/chat-bench.cpp tests/standin/app/controller.hpp "${ui}")
+    target_include_directories(${target} PRIVATE tests/standin src)
+    target_compile_definitions(${target} PRIVATE RIM_CHAT_BENCH=1)
+    target_link_libraries(${target} PRIVATE Qt6::Widgets)
+  endfunction()
+  add_chat_benchmark(chat-bench src/chat-ui.cpp)
+  # Optional reference source prepared by tests/prepare-chat-reference.py.
+  if(EXISTS "${CMAKE_CURRENT_BINARY_DIR}/chat-0.1.1.cpp")
+    add_chat_benchmark(chat-bench-old "${CMAKE_CURRENT_BINARY_DIR}/chat-0.1.1.cpp")
+  endif()
   # Run the actual picker and chat widgets without OBS, network, GPU capture or user settings.
   add_executable(studio-ui-tests tests/studio-ui-tests.cpp tests/standin/app/controller.hpp
     src/chat-ui.cpp src/area-picker.cpp "${B}/ui/area_picker.hpp" "${B}/ui/widgets.cpp" "${B}/ui/widgets.hpp"

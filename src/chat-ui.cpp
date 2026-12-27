@@ -5,6 +5,8 @@
 #include "app/controller.hpp"
 #include <QCloseEvent>
 #include <QGuiApplication>
+#include <QHash>
+#include <QImage>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMouseEvent>
@@ -23,6 +25,9 @@
 #include <thread>
 
 namespace studio {
+#ifdef RIM_CHAT_BENCH
+void chatBenchVisible(const QString &,bool,qsizetype);
+#endif
 namespace {
 struct ChatLog {
     QList<chat::Line> rows;
@@ -32,81 +37,178 @@ struct ChatLog {
     static constexpr int defaultHeight=148;
     int size=18, opacity=78, viewHeight=defaultHeight;
     void clear(){known.clear();rows.clear();}
-    void append(QList<chat::Line> batch){
+    // Separate from server keys. Previews can have empty keys and a room can
+    // reuse a key after a reconnect, but cached rows must never alias.
+    quint64 serial=0;
+    int append(QList<chat::Line> batch){
+        int accepted=0;
         for(auto &entry:batch){
             if(!entry.key.isEmpty()&&known.contains(entry.key))continue;
             if(!entry.key.isEmpty())known.insert(entry.key);
-            rows.push_back(std::move(entry));
+            rows.push_back(std::move(entry));++serial;++accepted;
             if(rows.size()>100)known.remove(rows.takeFirst().key);
         }
+        return accepted;
     }
 };
-static void paintChat(QPainter &p,QRectF bounds,const ChatLog &log,bool overlay,int scroll=0) {
-    if(bounds.isEmpty())return;
-    p.save();p.setClipRect(bounds);
-    const bool night=overlay||ink.dark;
-    const auto textColor=overlay?QColor("#fafbfc"):ink.fg;
-    const auto nameColor=night?QColor("#ffe66c"):QColor("#796100");
-    const int sz=overlay?log.size:13;
-    int y=qRound(bounds.bottom());
-    if(log.rows.isEmpty()){
-        const auto c=overlay?QColor("#d8dce2"):ink.dim;
-        const bool compact=bounds.height()<56;
-        if(!compact)icon(p,Glyph::Chat,bounds.center()-QPointF(0,15),23,c);
-        type(p,{bounds.left(),bounds.center().y()+(compact?-12:3),bounds.width(),25},
-            log.online?"等待新弹幕":log.demo?"样式预览":"连接直播间后显示弹幕",12,c,500,Qt::AlignCenter);
-    }
-    for(int i=int(log.rows.size())-1-scroll;i>=0 && y>bounds.top();--i){
-        const auto &msg=log.rows.at(i);
-        const QString name=msg.user+"  ";
-        QString text=name+msg.text;
-        QTextLayout tl(text,fontAt(sz,500));
-        QTextOption opt;opt.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);tl.setTextOption(opt);
-        QTextCharFormat author;author.setForeground(nameColor);author.setFontWeight(650);
-        QTextCharFormat body;body.setForeground(textColor);
-        const auto layout=[&]{
-            const int split=std::min(int(name.size()),int(text.size()));
-            tl.setText(text);
-            tl.setFormats({{0,split,author},{split,int(text.size())-split,body}});
-            tl.beginLayout();
-            int h=0;
-            for(;;){
-                auto line=tl.createLine();if(!line.isValid())break;
-                line.setLineWidth(bounds.width());line.setPosition(QPointF(0,h));
-                h+=qCeil(line.height())+2;
-            }
-            tl.endLayout();
-            return h;
-        };
-        int h=layout();
-        if(y-h<bounds.top()){
-            if(i!=log.rows.size()-1-scroll)break;
-            // A very small window must still show the newest message without half a line.
-            int last=0;
-            for(int n=1;n<tl.lineCount();++n){
-                const auto line=tl.lineAt(n);
-                if(line.y()+line.height()+2>bounds.height())break;
-                last=line.textStart();
-            }
-            const auto tail=QFontMetricsF(fontAt(sz,650)).elidedText(text.mid(last),Qt::ElideRight,bounds.width()-2);
-            text=text.left(last)+tail;
-            h=layout();
+
+// A row is laid out only on a cache miss. Short windows still elide the
+// newest message rather than showing a fragment of the previous one.
+class ChatText {
+    const QString author;
+    QString text;
+    QTextLayout layout;
+    QTextCharFormat name,body;
+    const qreal width;
+    int arrange(){
+        const int split=std::min(int(author.size()),int(text.size()));
+        layout.setText(text);
+        layout.setFormats({{0,split,name},{split,int(text.size())-split,body}});
+        layout.beginLayout();
+        int h=0;
+        for(;;){
+            auto line=layout.createLine();if(!line.isValid())break;
+            line.setLineWidth(width);line.setPosition(QPointF(0,h));
+            h+=qCeil(line.height())+2;
         }
-        y=std::max(qRound(bounds.top()),y-h);
-        if(overlay){
+        layout.endLayout();
+        return h;
+    }
+public:
+    int height;
+    ChatText(const chat::Line &msg,const QFont &face,qreal w,QColor nickname,QColor color)
+        :author(msg.user+"  "),text(author+msg.text),width(w){
+        layout.setFont(face);layout.setCacheEnabled(true);
+        QTextOption opt;opt.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+        layout.setTextOption(opt);
+        name.setForeground(nickname);name.setFontWeight(650);body.setForeground(color);
+        height=arrange();
+    }
+    void elide(qreal available,int fontSize){
+        int last=0;
+        for(int n=1;n<layout.lineCount();++n){
+            const auto line=layout.lineAt(n);
+            if(line.y()+line.height()+2>available)break;
+            last=line.textStart();
+        }
+        const auto tail=QFontMetricsF(fontAt(fontSize,650)).elidedText(text.mid(last),Qt::ElideRight,width-2);
+        text=text.left(last)+tail;
+        height=arrange();
+    }
+    void draw(QPainter &target,QPointF at,bool outlined,const QImage *tile=nullptr)const{
+        if(outlined){
             QTextCharFormat shade;shade.setForeground(QColor(7,10,15,200));
             const QList<QTextLayout::FormatRange> format{{0,int(text.size()),shade}};
-            for(auto d:{QPointF(0,1.3),QPointF(.9,0),QPointF(-.9,0),QPointF(0,-.9)})
-                tl.draw(&p,QPointF(bounds.left(),y)+d,format);
+            // Render the shadow once, then offset it in the original four directions.
+            QImage shadow;
+            if(tile){
+                shadow=QImage(tile->size(),tile->format());
+                if(!shadow.isNull()){
+                    shadow.setDevicePixelRatio(tile->devicePixelRatio());
+                    shadow.fill(Qt::transparent);
+                    QPainter outline(&shadow);outline.setRenderHints(target.renderHints());
+                    layout.draw(&outline,at,format);
+                }
+            }
+            for(auto d:{QPointF(0,1.3),QPointF(.9,0),QPointF(-.9,0),QPointF(0,-.9)}){
+                if(shadow.isNull())layout.draw(&target,at+d,format);
+                else target.drawImage(d,shadow);
+            }
         }
-        tl.draw(&p,QPointF(bounds.left(),y));
-        y-=overlay?9:6;
+        layout.draw(&target,at);
     }
-    p.restore();
-}
+};
+
+// Keep pixels for visible rows only. The title, overlay background,
+// badge and controls stay live. A large window can always fall back to text.
+class ChatRenderer {
+    struct Tile { QImage pixels; int height=0; };
+    QHash<quint64,Tile> rows;
+    const bool overlay;
+    QSizeF area;
+    QFont font;
+    QColor nameColor,textColor,paper;
+    qreal scale=0;
+public:
+    explicit ChatRenderer(bool floating):overlay(floating){}
+    void clear(){rows.clear();}
+    void paint(QPainter &p,QRectF bounds,const ChatLog &log,int scroll=0){
+        if(bounds.isEmpty()){clear();return;}
+        p.save();p.setClipRect(bounds);
+        const int sz=overlay?log.size:13;
+        const auto face=fontAt(sz,500);
+        const auto dpr=p.device()->devicePixelRatioF();
+        const QColor nickname=overlay||ink.dark?QColor("#ffe66c"):QColor("#796100");
+        const QColor color=overlay?QColor("#fafbfc"):ink.fg;
+        const QColor background=overlay?QColor(Qt::transparent):ink.paper;
+        if(area!=bounds.size()||font!=face||scale!=dpr||nameColor!=nickname||textColor!=color||paper!=background){
+            clear();area=bounds.size();font=face;scale=dpr;nameColor=nickname;textColor=color;paper=background;
+        }
+        if(log.rows.isEmpty()){
+            const auto c=overlay?QColor("#d8dce2"):ink.dim;
+            const bool compact=bounds.height()<56;
+            if(!compact)icon(p,Glyph::Chat,bounds.center()-QPointF(0,15),23,c);
+            type(p,{bounds.left(),bounds.center().y()+(compact?-12:3),bounds.width(),25},
+                log.online?"等待新弹幕":log.demo?"样式预览":"连接直播间后显示弹幕",12,c,500,Qt::AlignCenter);
+        }
+        const qsizetype budget=(overlay?8:2)*1024*1024;
+        qsizetype remaining=budget;
+        QHash<quint64,Tile> visible;
+        const int first=int(log.rows.size())-1-scroll;
+        int y=qRound(bounds.bottom());
+        const qreal pad=qCeil(2*dpr)/dpr;
+        for(int i=first;i>=0&&y>bounds.top();--i){
+            const auto &msg=log.rows.at(i);
+            const quint64 id=log.serial-quint64(log.rows.size()-1-i);
+            auto tile=rows.value(id);
+            if(!tile.pixels.isNull()){
+                if(y-tile.height<bounds.top())break;
+                y-=tile.height;
+            }else{
+                ChatText row(msg,font,bounds.width(),nameColor,textColor);
+                const bool elided=y-row.height<bounds.top();
+                if(elided){
+                    if(i!=first)break;
+                    row.elide(bounds.height(),sz);
+                }
+                y=std::max(qRound(bounds.top()),y-row.height);
+                // Never reuse a truncated message after its position changes.
+                const int w=qCeil((bounds.width()+2*pad)*dpr),h=qCeil((row.height+2*pad)*dpr);
+                // The solid dock background preserves subpixel antialiasing.
+                if(!elided&&qint64(w)*h*4<=remaining)
+                    tile.pixels=QImage(w,h,overlay?QImage::Format_ARGB32_Premultiplied:QImage::Format_RGB32);
+                if(tile.pixels.isNull()){
+                    row.draw(p,{bounds.left(),qreal(y)},overlay);
+                }else{
+                    tile.height=row.height;
+                    tile.pixels.setDevicePixelRatio(dpr);
+                    tile.pixels.fill(paper);
+                    QPainter layer(&tile.pixels);layer.setRenderHints(p.renderHints());
+                    row.draw(layer,{pad,pad},overlay,&tile.pixels);
+                }
+            }
+            if(!tile.pixels.isNull()){
+                p.drawImage(QPointF(bounds.left()-pad,y-pad),tile.pixels);
+                const auto bytes=tile.pixels.sizeInBytes();
+                if(bytes<=remaining){
+                    remaining-=bytes;
+                    visible.insert(id,std::move(tile));
+                }
+            }
+#ifdef RIM_CHAT_BENCH
+            chatBenchVisible(msg.key,overlay,budget-remaining);
+#endif
+            y-=overlay?9:6;
+        }
+        rows.swap(visible);
+        p.restore();
+    }
+};
 class ChatView final:public QWidget {
     ChatLog &data;
+    ChatRenderer renderer{false};
     static constexpr int grip=16;
+    QRect textArea()const{return rect().adjusted(12,10,-12,-grip);}
     bool resizing=false,hover=false;
     int startY=0,startHeight=0;
     bool atGrip(QPoint pt)const{return pt.y()>=height()-grip;}
@@ -132,10 +234,14 @@ public:
         setAccessibleDescription("拖动底边或按方向键调整高度，双击底边恢复默认高度");
         setToolTip("拖动底边调整高度，双击底边复原\n滚轮回看弹幕，双击内容返回最新");
     }
-    void paintEvent(QPaintEvent*) override {
+    void dropRows(){renderer.clear();}
+    void hideEvent(QHideEvent *event)override{dropRows();QWidget::hideEvent(event);}
+    void updateRows(){update(textArea());}
+    void paintEvent(QPaintEvent *event) override {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
-        box(p,rect(),ink.paper,12,ink.border);
-        paintChat(p,QRectF(rect()).adjusted(12,10,-12,-grip),data,false,offset);
+        if(textArea().contains(event->rect()))p.fillRect(rect(),ink.paper);
+        else box(p,rect(),ink.paper,12,ink.border);
+        renderer.paint(p,textArea(),data,offset);
         if(offset) {
             box(p,{double(width()-84),7,76,21},ink.sun,9);
             type(p,{double(width()-84),7,76,21},"双击回到底部",10,ink.coal,600,Qt::AlignCenter);
@@ -182,6 +288,7 @@ public:
 };
 class FloatChat final:public QWidget {
     ChatLog &data;
+    ChatRenderer renderer{true};
     QPoint pressPoint;
     QRect anchor;
     static constexpr int grip=8,corner=20;
@@ -233,6 +340,15 @@ public:
         connect(lockBtn,&QAbstractButton::clicked,this,[this]{if(onLock)onLock();});
         connect(dismiss,&QAbstractButton::clicked,this,[this]{if(onClose)onClose();});
     }
+    bool hasBadge()const{return locked&&!data.online&&!data.rows.empty();}
+    QRect textArea()const{
+        return rect().adjusted(15,locked?(hasBadge()?31:10):46,-15,locked?-10:-15);
+    }
+    void updateRows(){
+        if(hasBadge())update();else update(textArea());
+    }
+    void dropRows(){renderer.clear();}
+    void hideEvent(QHideEvent *event)override{dropRows();QWidget::hideEvent(event);}
     void syncMinimum(){
         setMinimumSize(184,std::max(92,QFontMetrics(fontAt(data.size,500)).height()+67));
     }
@@ -269,8 +385,10 @@ public:
             && GetWindowDisplayAffinity(w,&flag) && flag==WDA_EXCLUDEFROMCAPTURE;
         update();
     }
-    void paintEvent(QPaintEvent*)override{
+    void paintEvent(QPaintEvent *event)override{
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
+        const QRect area=textArea();
+        const bool rowsOnly=area.contains(event->rect());
         const int opacity=qRound(data.opacity*2.55);
         // Windows forwards clicks through zero-alpha pixels on layered windows.
         // Keep the entire resize rim hittable, including the transparent corners.
@@ -280,8 +398,11 @@ public:
             for(int x:{0,width()-corner})for(int y:{0,height()-corner})rim+=QRect(x,y,corner,corner);
             p.save();p.setClipRegion(rim);p.fillRect(rect(),QColor(0,0,0,1));p.restore();
         }
-        if(opacity>0) box(p,rect(),QColor(15,18,23,opacity),14,QColor(219,232,243,opacity/4));
-        if(!locked) {
+        if(rowsOnly){
+            // The text area is inside the rounded border and clear of the title.
+            if(opacity>0)p.fillRect(rect(),QColor(15,18,23,opacity));
+        }else if(opacity>0)box(p,rect(),QColor(15,18,23,opacity),14,QColor(219,232,243,opacity/4));
+        if(!locked&&!rowsOnly) {
             QPainterPath clip;clip.addRoundedRect(rect(),14,14);
             p.save();p.setClipPath(clip);
             p.fillRect(0,0,width(),40,QColor(16,19,24,225));
@@ -295,9 +416,8 @@ public:
             p.drawLine(width()-15,height()-7,width()-7,height()-15);
             p.drawLine(width()-10,height()-7,width()-7,height()-10);
         }
-        const bool badge=locked&&!data.online&&!data.rows.empty();
-        paintChat(p,QRectF(rect()).adjusted(15,locked?(badge?31:10):46,-15,locked?-10:-15),data,true);
-        if(badge) {
+        renderer.paint(p,area,data);
+        if(hasBadge()&&!rowsOnly) {
             box(p,{9,6,100,21},ink.coal,8);
             type(p,{9,6,100,21},data.demo?"样式预览":"未连接",11,ink.sun,600,Qt::AlignCenter);
         }
@@ -382,7 +502,7 @@ class ChatSession final:public QObject {
         }
     }
     void clear(){
-        view->offset=0;data.clear();redraw();
+        view->offset=0;data.clear();view->dropRows();window->dropRows();redraw();
     }
     void demo(){
         if(busy)return;
@@ -425,10 +545,15 @@ class ChatSession final:public QObject {
                 [&](QList<chat::Line> list){
                     post([this,list=std::move(list)]()mutable{
                         if(disconnecting)return;
-                        const int oldCount=int(data.rows.size());
-                        data.append(std::move(list));
-                        if(view->offset)view->offset+=int(data.rows.size())-oldCount;
-                        redraw();
+                        const auto before=data.rows.size();
+                        const int accepted=data.append(std::move(list));
+                        if(!accepted)return;
+                        const int count=int(data.rows.size());
+                        if(before!=count)view->setProperty("messageCount",count);
+                        // Pin the entry being read even at the 100-row limit.
+                        if(view->offset)view->offset=std::min(count-1,view->offset+accepted);
+                        view->updateRows();
+                        window->updateRows();
                     });
                 },{},{}
             });

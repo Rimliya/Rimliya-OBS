@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Local, offline 0.1.0 <-> 0.1.1 update. Both versions are embedded at build time.
+// Local, offline 0.1.1 <-> 0.1.2 update. Both versions are embedded at build time.
 // This program has no writable configuration, download URL, external payload or target argument.
 using System;
 using System.Collections.Generic;
@@ -15,16 +15,16 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Rimliya Studio 离线更新")]
 [assembly: AssemblyProduct("Rimliya Studio")]
-[assembly: AssemblyVersion("0.1.1.0")]
-[assembly: AssemblyFileVersion("0.1.1.0")]
+[assembly: AssemblyVersion("0.1.2.0")]
+[assembly: AssemblyFileVersion("0.1.2.0")]
 
 internal static class StudioUpdate
 {
-    const string Title = "Rimliya Studio  ·  0.1.1";
+    const string Title = "Rimliya Studio  ·  0.1.2";
     const string Busy = "OBS 仍在运行。请在下播后完全退出 OBS，再双击此程序。\n更新程序不会停止直播或关闭 OBS。";
-    // CSS first. The DLL goes last so a newly launched OBS cannot load an incomplete DLL.
-    internal static readonly string[] Targets = { @"data\theme\kaibo.qss", "rimliya-obs.dll" };
-    internal enum State { Original, Updated, Interrupted }
+    // The only changed file is the DLL. Replace it atomically after validation.
+    internal static readonly string[] Targets = { "rimliya-obs.dll" };
+    internal enum State { Original, Updated }
 
     static Stream Resource(string name)
     {
@@ -57,11 +57,11 @@ internal static class StudioUpdate
         return path;
     }
 
-    // A full installation is checked. Only the two changed files can be written.
+    // A full installation is checked. Only the DLL can be written.
     internal static State Inspect(string root, bool forward, Dictionary<string, byte[]> pending,
         Dictionary<string, byte[]> previous = null)
     {
-        int newer = 0, total = 0;
+        int newer = 0, total = 0, changed = 0;
         using (var input = new StreamReader(Resource("manifest")))
         {
             string line;
@@ -73,9 +73,10 @@ internal static class StudioUpdate
                 byte[] snapshot = File.ReadAllBytes(path);
                 string installed = Digest(snapshot);
                 if (installed != fields[0] && installed != fields[1])
-                    throw new InvalidDataException("当前文件与 0.1.0、0.1.1 均不匹配，已停止更新。\n" + relative);
+                    throw new InvalidDataException("当前文件与 0.1.1、0.1.2 均不匹配，已停止更新。\n" + relative);
                 total++;
                 if (fields[0] == fields[1]) continue;
+                changed++;
                 int index = Array.IndexOf(Targets, relative);
                 if (index < 0) throw new InvalidDataException("更新清单异常。");
                 if (installed == fields[1]) newer++;
@@ -93,8 +94,8 @@ internal static class StudioUpdate
                 }
             }
         }
-        if (total != 36) throw new InvalidDataException("更新清单不完整。");
-        return newer == 0 ? State.Original : newer == Targets.Length ? State.Updated : State.Interrupted;
+        if (total != 36 || changed != Targets.Length) throw new InvalidDataException("更新清单不完整。");
+        return newer == 0 ? State.Original : State.Updated;
     }
 
     static void ReplaceFile(string path, byte[] expected, byte[] bytes)
@@ -180,7 +181,7 @@ internal static class StudioUpdate
             {
                 State state = Inspect(root, true, null);
                 if (ObsRunning()) return 10;
-                return state == State.Original ? 0 : state == State.Updated ? 11 : 12;
+                return state == State.Original ? 0 : 11;
             }
             if (args.Length > 1 || (args.Length == 1 && args[0] != "--update" && args[0] != "--restore")) return 2;
             Application.EnableVisualStyles();
@@ -188,7 +189,7 @@ internal static class StudioUpdate
             State installed = Inspect(root, true, null);
             bool forward = args.Length == 0 ? installed != State.Updated : args[0] == "--update";
             if (!forward && args.Length == 0 &&
-                MessageBox.Show("已安装 0.1.1。要回退到 0.1.0 吗？\n登录、弹幕偏好和 OBS 场景会保留。",
+                MessageBox.Show("已安装 0.1.2。要回退到 0.1.1 吗？\n登录、弹幕偏好和 OBS 场景会保留。",
                     Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2)
                 != DialogResult.Yes) return 0;
             using (var user = WindowsIdentity.GetCurrent())
@@ -201,6 +202,7 @@ internal static class StudioUpdate
                 }
             }
             bool acquired;
+            // Share the lock with the 0.1.1 updater, which touches the same DLL.
             using (var mutex = new Mutex(true, @"Local\RimliyaStudioUpdate011", out acquired))
             {
                 if (!acquired) throw new InvalidOperationException("另一个更新程序正在运行。");
@@ -208,8 +210,8 @@ internal static class StudioUpdate
                 finally { mutex.ReleaseMutex(); }
             }
             Notice(forward
-                ? "已更新到 0.1.1，文件校验通过。现在可以打开 OBS。\n\n工作台弹幕可拖动底边。桌面窗关闭鼠标点透后，可拖动四边和四角。\n再次运行本程序可回退到 0.1.0。"
-                : "已恢复到 0.1.0，文件校验通过。现在可以打开 OBS。", MessageBoxIcon.Information);
+                ? "已更新到 0.1.2，文件校验通过。现在可以打开 OBS。\n\n已优化弹幕悬浮窗绘制。弹幕偏好和窗口布局保持不变。\n再次运行本程序可回退到 0.1.1。"
+                : "已恢复到 0.1.1，文件校验通过。现在可以打开 OBS。", MessageBoxIcon.Information);
             return 0;
         }
         catch (Exception error)

@@ -11,9 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / 'dist'
 CACHE = ROOT / '.cache'
 CSC = Path(os.environ['SystemRoot']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-EXE = DIST / 'Rimliya-Studio-0.1.1-Update.exe'
-BASE_SHA = '10a65f2a7f7a124794a31f34e9fce2460318ec041a4567cfe3d62d64decb0e21'
-TARGETS = ['data/theme/kaibo.qss', 'rimliya-obs.dll']
+EXE = DIST / 'Rimliya-Studio-0.1.2-Update.exe'
+BASE_SHA = 'f0fd0f61596348fba138595e98855d8ce86d9e035e4121fe904df24ebf212581'
+TARGETS = ['rimliya-obs.dll']
 PREFIX = 'plugins/rimliya-obs/'
 
 
@@ -23,8 +23,8 @@ def digest(blob):
 
 def read_package(version):
     path = DIST / f'Rimliya-Studio-{version}-OBS33-Win64.zip'
-    if version == '0.1.0' and digest(path.read_bytes()) != BASE_SHA:
-        raise ValueError('Expected the published 0.1.0 archive')
+    if version == '0.1.1' and digest(path.read_bytes()) != BASE_SHA:
+        raise ValueError('Expected the published 0.1.1 archive')
     result = {}
     with zipfile.ZipFile(path) as z:
         for key in z.namelist():
@@ -35,22 +35,24 @@ def read_package(version):
                     or any(c in name for c in ':\r\n\\ ') or name in result):
                 raise ValueError(key)
             data = result[name] = z.read(key)
-            if version == '0.1.1' and data != (ROOT / 'stage' / key).read_bytes():
+            if version == '0.1.2' and data != (ROOT / 'stage' / key).read_bytes():
                 raise ValueError(f'Different staged file: {name}')
     if len(result) != 36 or b'RIM_FAKE_SESSION_ONLY' in result['rimliya-obs.dll']:
         raise ValueError('Unexpected plugin payload')
+    if f'Studio {version} | Kaibo '.encode('ascii') not in result['rimliya-obs.dll']:
+        raise ValueError(f'Plugin binary does not identify as {version}')
     return result
 
 
 def main():
-    old = read_package('0.1.0')
-    new = read_package('0.1.1')
+    old = read_package('0.1.1')
+    new = read_package('0.1.2')
     if old.keys() != new.keys() or sorted(k for k in new if old[k] != new[k]) != TARGETS:
-        raise ValueError('This updater supports only the two specific 0.1.1 changes')
+        raise ValueError('This updater supports only the 0.1.1 to 0.1.2 DLL change')
     CACHE.mkdir(exist_ok=True)
     if not CACHE.resolve().is_relative_to(ROOT):
         raise ValueError('Unsafe cache path')
-    with tempfile.TemporaryDirectory(dir=CACHE, prefix='update-011-') as tmp:
+    with tempfile.TemporaryDirectory(dir=CACHE, prefix='update-012-') as tmp:
         work = Path(tmp).resolve()
         if work.parent != CACHE.resolve():
             raise ValueError('Unsafe staging directory')
