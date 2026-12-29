@@ -4,19 +4,25 @@
 
 这是适用于 **Windows x64 和 OBS Studio 33.0.3** 的第三方插件。插件在 OBS 菜单中显示为 **Rimliya Studio**。
 
-## 下载 [v0.1.2 预览版](https://github.com/Rimliya/Rimliya-OBS/releases/tag/v0.1.2)
+## [0.1.3 预览版](https://github.com/Rimliya/Rimliya-OBS/releases/tag/v0.1.3)
+
+工作台标题会随实际字宽调整。停靠栏变窄时，先隐藏时钟，再按需隐藏 STUDIO，优先保留 RIMLIYA。直播、录制和输出卡片的标题、按钮和状态文字改用灰度抗锯齿，减少红蓝彩边。拖宽停靠栏后，省略的状态文字会立即恢复。
+
+## 选择安装包
+
+[查看字体效果对照](https://github.com/Rimliya/Rimliya-OBS/releases/tag/v0.1.3) · [SHA-256 校验表](https://github.com/Rimliya/Rimliya-OBS/releases/download/v0.1.3/SHA256SUMS.txt)
 
 | 使用场景 | 下载 | 操作 |
 | --- | --- | --- |
-| 首次体验 | [便携体验包](https://github.com/Rimliya/Rimliya-OBS/releases/download/v0.1.2/Rimliya-Studio-0.1.2-OBS33-Win64.zip) | 完整解压，退出 OBS，运行「打开隔离体验版.cmd」 |
-| 系统插件目录已安装 0.1.1 | [一键更新包](https://github.com/Rimliya/Rimliya-OBS/releases/download/v0.1.2/Rimliya-Studio-0.1.2-Update.exe) | 下播并退出 OBS 后运行。再次运行可选择回退 |
-| 自行编译 | [含上游源码的压缩包](https://github.com/Rimliya/Rimliya-OBS/releases/download/v0.1.2/Rimliya-Studio-0.1.2-source.zip) | 按[构建说明](docs/BUILD.md)准备依赖 |
+| 首次体验 | [便携体验包](https://github.com/Rimliya/Rimliya-OBS/releases/download/v0.1.3/Rimliya-Studio-0.1.3-OBS33-Win64.zip) | 完整解压，退出 OBS，运行「打开隔离体验版.cmd」 |
+| 系统插件目录已安装 0.1.2 | [一键更新包](https://github.com/Rimliya/Rimliya-OBS/releases/download/v0.1.3/Rimliya-Studio-0.1.3-Update.exe) | 下播并退出 OBS 后运行。再次运行可选择回退至 0.1.2 |
+| 自行编译 | [含上游源码的压缩包](https://github.com/Rimliya/Rimliya-OBS/releases/download/v0.1.3/Rimliya-Studio-0.1.3-source.zip) | 按[构建说明](docs/BUILD.md)准备依赖 |
 
-插件 DLL 和更新程序均未签名。下载后可对照 [SHA-256 校验表](https://github.com/Rimliya/Rimliya-OBS/releases/download/v0.1.2/SHA256SUMS.txt) 核对文件。请勿在同一 OBS 实例中同时加载独立的 Kaibo、Spout2、DistroAV 或旧版 OBS-NDI。
+插件 DLL 和更新程序均未签名。请勿在同一 OBS 实例中同时加载独立的 Kaibo、Spout2、DistroAV 或旧版 OBS-NDI。
 
-## 日常版从 0.1.1 更新
+## 日常版从 0.1.2 更新
 
-双击 `Rimliya-Studio-0.1.2-Update.exe`，按 Windows 提示确认管理员权限。更新程序会先校验全部 36 个文件，再替换插件 DLL。它不会下载其他软件，也不会更改账号、场景或推流配置。完成后重新打开 OBS。已安装 0.1.2 的用户无需再次运行。
+双击 `Rimliya-Studio-0.1.3-Update.exe`，按 Windows 提示确认管理员权限。更新程序会先校验全部 36 个文件，再替换插件 DLL。它不会下载其他软件，也不会更改账号、场景或推流配置。完成后重新打开 OBS。仍在使用 0.1.1 的用户请先用 [0.1.2 更新包](https://github.com/Rimliya/Rimliya-OBS/releases/tag/v0.1.2) 升级。
 
 ## 弹幕和直播分区
 

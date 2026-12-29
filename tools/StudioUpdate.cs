@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Local, offline 0.1.1 <-> 0.1.2 update. Both versions are embedded at build time.
+// Local, offline 0.1.2 <-> 0.1.3 update. Both versions are embedded at build time.
 // This program has no writable configuration, download URL, external payload or target argument.
 using System;
 using System.Collections.Generic;
@@ -15,12 +15,12 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Rimliya Studio 离线更新")]
 [assembly: AssemblyProduct("Rimliya Studio")]
-[assembly: AssemblyVersion("0.1.2.0")]
-[assembly: AssemblyFileVersion("0.1.2.0")]
+[assembly: AssemblyVersion("0.1.3.0")]
+[assembly: AssemblyFileVersion("0.1.3.0")]
 
 internal static class StudioUpdate
 {
-    const string Title = "Rimliya Studio  ·  0.1.2";
+    const string Title = "Rimliya Studio  ·  0.1.3";
     const string Busy = "OBS 仍在运行。请在下播后完全退出 OBS，再双击此程序。\n更新程序不会停止直播或关闭 OBS。";
     // The only changed file is the DLL. Replace it atomically after validation.
     internal static readonly string[] Targets = { "rimliya-obs.dll" };
@@ -73,7 +73,7 @@ internal static class StudioUpdate
                 byte[] snapshot = File.ReadAllBytes(path);
                 string installed = Digest(snapshot);
                 if (installed != fields[0] && installed != fields[1])
-                    throw new InvalidDataException("当前文件与 0.1.1、0.1.2 均不匹配，已停止更新。\n" + relative);
+                    throw new InvalidDataException("当前文件与 0.1.2、0.1.3 均不匹配，已停止更新。\n" + relative);
                 total++;
                 if (fields[0] == fields[1]) continue;
                 changed++;
@@ -189,7 +189,7 @@ internal static class StudioUpdate
             State installed = Inspect(root, true, null);
             bool forward = args.Length == 0 ? installed != State.Updated : args[0] == "--update";
             if (!forward && args.Length == 0 &&
-                MessageBox.Show("已安装 0.1.2。要回退到 0.1.1 吗？\n登录、弹幕偏好和 OBS 场景会保留。",
+                MessageBox.Show("已安装 0.1.3。要回退到 0.1.2 吗？\n登录、弹幕偏好和 OBS 场景会保留。",
                     Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2)
                 != DialogResult.Yes) return 0;
             using (var user = WindowsIdentity.GetCurrent())
@@ -202,7 +202,7 @@ internal static class StudioUpdate
                 }
             }
             bool acquired;
-            // Share the lock with the 0.1.1 updater, which touches the same DLL.
+            // Share the original 0.1.1 mutex with every updater that writes this DLL.
             using (var mutex = new Mutex(true, @"Local\RimliyaStudioUpdate011", out acquired))
             {
                 if (!acquired) throw new InvalidOperationException("另一个更新程序正在运行。");
@@ -210,8 +210,8 @@ internal static class StudioUpdate
                 finally { mutex.ReleaseMutex(); }
             }
             Notice(forward
-                ? "已更新到 0.1.2，文件校验通过。现在可以打开 OBS。\n\n已优化弹幕悬浮窗绘制。弹幕偏好和窗口布局保持不变。\n再次运行本程序可回退到 0.1.1。"
-                : "已恢复到 0.1.1，文件校验通过。现在可以打开 OBS。", MessageBoxIcon.Information);
+                ? "已更新到 0.1.3，文件校验通过。现在可以打开 OBS。\n\n标题会按字体宽度排列，工作台文字已优化抗锯齿。原有配置保持不变。\n再次运行本程序可回退到 0.1.2。"
+                : "已恢复到 0.1.2，文件校验通过。现在可以打开 OBS。", MessageBoxIcon.Information);
             return 0;
         }
         catch (Exception error)

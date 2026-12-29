@@ -1,4 +1,4 @@
-"""Build two local self-use archives with allowlisted content."""
+"""Build the runtime and source archives with allowlisted content."""
 from pathlib import Path
 from hashlib import sha256
 import json
@@ -12,7 +12,7 @@ root=Path(__file__).resolve().parents[1]
 os.chdir(root)
 dist=Path('dist')
 dist.mkdir(exist_ok=True)
-version='0.1.2'
+version='0.1.3'
 app=f'Rimliya-Studio-{version}'
 runtime=dist/(app+'-OBS33-Win64.zip')
 source=dist/(app+'-source.zip')
@@ -69,6 +69,9 @@ def main():
         archive(runtime,files)
     if not args.plugin_only:
         src={f.as_posix():f for f in shared}
+        for pattern in ['releases/v*.md','performance/v*.md','images/v0.1.3/*.png']:
+            for f in Path('docs').glob(pattern):
+                src[f.as_posix()]=f
         for x in ['build.ps1','CMakeLists.txt','.gitignore']:
             src[x]=Path(x)
         for folder in ['src','tools','tests']:

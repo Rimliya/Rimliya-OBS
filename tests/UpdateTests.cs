@@ -58,13 +58,13 @@ internal static class UpdateTests
         ExpectFailure(install, "unknown unchanged resource is preserved");
         File.WriteAllBytes(untouched, extra);
         install();
-        Verify(inspect() == StudioUpdate.State.Updated, "0.1.1 to 0.1.2 matches all packaged bytes");
+        Verify(inspect() == StudioUpdate.State.Updated, "0.1.2 to 0.1.3 matches all packaged bytes");
         install();
         Verify(inspect() == StudioUpdate.State.Updated, "repeated forward apply is idempotent");
         ExpectFailure(() => StudioUpdate.Apply(root, false, () => true), "OBS running blocks restore");
-        Verify(inspect() == StudioUpdate.State.Updated, "blocked rollback preserves 0.1.2");
+        Verify(inspect() == StudioUpdate.State.Updated, "blocked rollback preserves 0.1.3");
         restore();
-        Verify(inspect() == StudioUpdate.State.Original, "0.1.2 to 0.1.1 restores all 36 files");
+        Verify(inspect() == StudioUpdate.State.Original, "0.1.3 to 0.1.2 restores all 36 files");
         restore();
         Verify(inspect() == StudioUpdate.State.Original, "repeated restore is idempotent");
         Verify(Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length == 36, "no extra files remain");

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Custom controls are all real Qt buttons: keyboard, focus, tooltips and screen readers included.
 #pragma once
+#include "typography.hpp"
 #include <QAbstractButton>
 #include <QPainter>
 #include <QPainterPath>
@@ -33,17 +34,6 @@ struct Ink {
 };
 inline Ink ink;
 inline QColor alpha(QColor c, int a){ c.setAlpha(a); return c; }
-inline QFont fontAt(int px,int weight=450, bool mono=false){
-    QFont f;
-    f.setFamilies(mono ? QStringList{"Cascadia Mono","Consolas","Microsoft YaHei UI"} :
-                          QStringList{"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei"});
-    f.setPixelSize(px); f.setWeight(QFont::Weight(weight)); return f;
-}
-inline void type(QPainter &p, QRectF r, QString value, int px, QColor color, int weight=450, Qt::Alignment flags=Qt::AlignVCenter|Qt::AlignLeft, bool mono=false){
-    p.setFont(fontAt(px,weight,mono)); p.setPen(color);
-    const auto text=QFontMetricsF(p.font()).elidedText(value,Qt::ElideRight,std::max(0.,r.width()));
-    p.drawText(r,flags,text);
-}
 inline constexpr auto right=Qt::AlignVCenter|Qt::AlignRight;
 inline void box(QPainter &p, QRectF r, QColor color, double radius=9, QColor edge=Qt::transparent){
     p.setPen(edge.alpha()?QPen(edge,1):QPen(Qt::NoPen));p.setBrush(color);
@@ -121,7 +111,11 @@ public:
         setCursor(Qt::PointingHandCursor);
         setFixedHeight(32);setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Fixed);
     }
-    QSize sizeHint()const override {return {text().isEmpty()?32:QFontMetrics(fontAt(13,600)).horizontalAdvance(text())+26+(glyph!=Glyph::None?22:0),height()};}
+    QFont textFont() const {return panelFont(mode==Link||mode==Choice?12:13,600);}
+    QSize sizeHint()const override {
+        const int w=text().isEmpty()?32:qCeil(textSpan(QFontMetricsF(textFont(),this),text()))+26+(glyph!=Glyph::None?22:0);
+        return {w,height()};
+    }
     QSize minimumSizeHint() const override {return {24,height()};}
     void label(QString name){ if(text()!=name){setText(name);setAccessibleName(name);update();} }
     void focusLine(QPainter &p) {
@@ -144,13 +138,13 @@ public:
         }
         if(!isEnabled()) p.setOpacity(.44);
         box(p,rect(),bg,mode==Choice?6:8,mode==Choice&&isChecked()?ink.border:QColor(Qt::transparent));
-        int sz=mode==Link||mode==Choice?12:13;
+        const auto face=textFont();
         int iconSize=mode==Top?18:16;
-        int w=QFontMetrics(fontAt(sz,600)).horizontalAdvance(text());
+        int w=text().isEmpty()?0:qCeil(textSpan(QFontMetricsF(face,this),text()));
         int add=glyph!=Glyph::None ? iconSize+(text().isEmpty()?0:6):0;
         int start=std::max(3,(width()-w-add)/2);
         if(glyph!=Glyph::None)studio::icon(p,glyph,{double(start)+iconSize/2.,height()/2.},iconSize,fg);
-        if(!text().isEmpty()) type(p,{double(start+add),0,double(width()-start-add-1),double(height())},text(),sz,fg,600);
+        if(!text().isEmpty())panelText(p,{double(start+add),0,double(width()-start-add-1),double(height())},text(),face,fg);
         focusLine(p);
     }
 };
@@ -198,9 +192,12 @@ public:
     void paintEvent(QPaintEvent*)override{
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
         p.fillRect(2,8,4,14,ink.sun);
-        int titleW=QFontMetrics(fontAt(14,700)).horizontalAdvance(title);
-        type(p,{13,0,double(titleW+5),29},title,14,ink.fg,700);
-        type(p,{double(22+titleW),1,double(width()-22-titleW),29},small,10,ink.dim,600,Qt::AlignVCenter|Qt::AlignLeft,true);
+        const auto face=panelFont(14,700),caption=panelFont(10,600,true);
+        const auto titleW=textSpan(QFontMetricsF(face,this),title);
+        panelText(p,{13,0,std::min(titleW,width()-13.),29},title,face,ink.fg);
+        const auto x=21+titleW;
+        if(width()-x>=textSpan(QFontMetricsF(caption,this),small))
+            panelText(p,{x,1,width()-x,28},small,caption,ink.dim);
     }
 };
 class Monitor final : public Button {
@@ -231,7 +228,7 @@ public:
         studio::icon(p,Glyph::Arrow,{w-18,22},13,QColor("#d8e2e8"));
         QString n=fps>0?QString::number(fps,'f',1):"—";
         int sz=width()<290?(fps>=100?27:32):37;
-        int nw=QFontMetrics(fontAt(sz,700)).horizontalAdvance(n);
+        int nw=qCeil(textSpan(QFontMetricsF(panelFont(sz,700),this),n));
         type(p,{15,31,double(nw+6),48},n,sz,ink.white,700);
         type(p,{21.+nw,43,40,32},"FPS",13,ink.sun,700,Qt::AlignVCenter|Qt::AlignLeft,true);
         type(p,{w-129,45,113,27},QString("%1 ms").arg(timeMs,0,'f',2),17,ink.white,600,right,true);

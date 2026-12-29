@@ -3,6 +3,7 @@
 #include "app/controller.hpp"
 #include "../src/chat-ui.hpp"
 #include "chat-feed.hpp"
+#include "heading.hpp"
 #include "widgets.hpp"
 #include "ui/area_picker.hpp"
 #include "ui/theme.hpp"
@@ -41,6 +42,93 @@ static void settle(){QApplication::processEvents();QApplication::processEvents()
 static void shot(QWidget *w,const QString &name){
     settle();
     check(w->grab().save(output.filePath(name+".png")),qPrintable(name));
+}
+
+// Look at actual pixels on an opaque surface like an OBS dock. Both the
+// foreground and background in these crops have a channel spread <= 21.
+static bool smoothInk(const QImage &image,QRectF rect,bool dark) {
+    const auto dpr=image.devicePixelRatio();
+    const QRect bounds=QRectF(rect.topLeft()*dpr,rect.size()*dpr).toRect().intersected(image.rect());
+    int solid=0,edge=0;
+    for(int y=bounds.top();y<=bounds.bottom();++y)for(int x=bounds.left();x<=bounds.right();++x) {
+        const auto c=image.pixelColor(x,y);
+        if(std::max({c.red(),c.green(),c.blue()})-std::min({c.red(),c.green(),c.blue()})>26)return false;
+        solid+=dark?c.green()>160:c.green()<125;
+        edge+=c.green()>=130&&c.green()<=155;
+    }
+    return solid>=5&&edge>=2;
+}
+
+static void typography() {
+    using namespace studio;
+    ink.select(false);
+    const auto scale=qApp->primaryScreen()->devicePixelRatio();
+    const auto normal=panelFont(17,800);
+    auto wide=normal;
+    wide.setLetterSpacing(QFont::AbsoluteSpacing,4.5);
+    auto substitute=normal;
+    substitute.setFamilies({"Microsoft YaHei UI","Segoe UI"});
+    auto mono=normal;
+    mono.setFamilies({"Cascadia Mono","Consolas"});
+    const QFontMetricsF suffix(panelFont(11,600,true)),clock(panelFont(12,500,true));
+    const auto parts=[&](int width,const QFont &face){
+        return Heading::measure(width,QFontMetricsF(face),suffix,clock);
+    };
+    check(QFontMetricsF(wide).horizontalAdvance("RIMLIYA")>111-35,
+          "wide font reproduces the old fixed-position collision");
+    check(parts(299,wide).suffix.x()>parts(299,normal).suffix.x()+18,"suffix follows measured brand");
+    check(!parts(299,normal).clock.isEmpty()&&parts(223,wide).clock.isEmpty()&&
+          !parts(223,wide).suffix.isEmpty(),"narrow dock drops the clock before the wordmark");
+    check(parts(123,wide).suffix.isEmpty()&&parts(123,wide).clock.isEmpty(),"no partial suffix in extreme widths");
+    bool fits=true;
+    for(const auto &face:{normal,wide,substitute,mono})for(int w=35;w<=520;++w) {
+        const auto [a,b,c]=parts(w,face);
+        fits&=a.left()>=27&&a.right()<=w;
+        if(!b.isEmpty())fits&=b.left()>=a.right()+6&&b.right()<=w&&b.width()>=suffix.horizontalAdvance("STUDIO");
+        if(!c.isEmpty())fits&=!b.isEmpty()&&c.left()>=b.right()+14&&c.right()<=w&&c.width()>=clock.horizontalAdvance("23:59:59");
+    }
+    check(fits,"four font variants keep separate bounds across 486 heading widths");
+    for(const int width:{223,299}) {
+        QImage image(qCeil(width*scale),qCeil(42*scale),QImage::Format_RGB32);
+        image.setDevicePixelRatio(scale);image.fill(QColor("#14171a"));
+        QPainter p(&image);
+        Heading::draw(p,width,wide,"23:59:59");p.end();
+        const auto [a,b,c]=parts(width,wide);
+        bool clear=true;
+        for(int x=qCeil(a.right()*scale)+1;x<qFloor(b.left()*scale)-1;++x)
+            for(int y=0;y<image.height();++y)clear&=image.pixelColor(x,y)==QColor("#14171a");
+        check(clear&&smoothInk(image,a,true)&&smoothInk(image,b,true)&&(c.isEmpty()||smoothInk(image,c,true)),
+              qPrintable(QString("painted header keeps clear gaps at %1 px").arg(width)));
+        image.save(output.filePath(QString("heading-wide-%1.png").arg(width)));
+    }
+    QWidget host;
+    host.setAttribute(Qt::WA_DontShowOnScreen);
+    host.resize(300,80);
+    auto *title=new Section("直播与录制","CONTROL");
+    title->setParent(&host);title->setGeometry(0,0,290,29);
+    auto *action=new Button("record","开始录制");
+    action->setParent(&host);action->setGeometry(214,33,84,32);action->setFocusPolicy(Qt::NoFocus);
+    auto *status=label("NDI 主画面 · 局域网","caption");
+    status->setParent(&host);status->setGeometry(14,33,182,32);
+    status->setFont(panelFont(13,600));
+    for(bool dark:{false,true}) {
+        ink.select(dark);
+        host.setStyleSheet("QWidget{background:"+ink.paper.name()+";color:"+ink.fg.name()+";padding:0;border:none;}");
+        host.show();settle();
+        QImage image(qCeil(300*scale),qCeil(80*scale),QImage::Format_RGB32);
+        image.setDevicePixelRatio(scale);image.fill(ink.paper);host.render(&image);
+        check(smoothInk(image,{12,0,172,29},dark),"section has neutral antialiased edges");
+        check(smoothInk(image,{15,34,170,28},dark),"mixed CJK and Latin label has neutral antialiased edges");
+        check(smoothInk(image,{220,35,72,28},dark),"button has neutral antialiased edges");
+        image.save(output.filePath(dark?"text-night.png":"text-day.png"));
+    }
+    const auto full=status->text();
+    auto before=status->grab().toImage();
+    status->resize(46,32);settle();
+    const bool clipped=status->text()==full&&status->grab().width()<before.width();
+    status->resize(182,32);settle();
+    check(clipped&&status->grab().toImage()==before,"label restores all glyphs after shrinking and widening");
+    ink.select(false);
 }
 static void mouse(QWidget *w,QEvent::Type type,QPoint global,Qt::MouseButtons buttons){
     QMouseEvent event(type,w->mapFromGlobal(global),global,
@@ -295,6 +383,7 @@ int main(int argc,char **argv){
                       "QScrollBar:vertical {border:1px solid #202632;}");
     const auto screen=app.primaryScreen();
     std::printf("screen %d x %d dpr %.3f\n",screen->availableSize().width(),screen->availableSize().height(),screen->devicePixelRatio());
+    typography();
     areas();
     chat();
     return failures?1:0;

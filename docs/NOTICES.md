@@ -20,4 +20,4 @@ Rimliya Studio 是本地集成预览。新增代码按 GNU GPL 第 2 版提供�
 - 本机 NDI 回环复测用独立的 [SDK 配置](https://docs.ndi.video/all/developing-with-ndi/sdk/configuration-files)，限制至回环地址及临时测试分组。没有修改全局 NDI 设置。
 - 界面参考 [RELAY Monitor](https://github.com/hansong1994/RELAY-Monitor)、[作者的演示](https://www.bilibili.com/video/BV1daUFzcEPW/)、DawnUI 与 Apple 的交互设计。标题图形、地形线与控制图标由本项目使用 Qt 绘制。Kaibo 自有标识及图标保留上游许可。本地工程不含参考视频、声音或 RELAY 资源。
 
-详见随包的 licenses 目录。当前为自用预览，未公开发布。
+0.1.3 的标题排版和灰度抗锯齿使用 Qt 绘制，未打包字体文件。各组件许可详见随包的 licenses 目录。

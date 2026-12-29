@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(rimliya-obs VERSION 0.1.2 LANGUAGES C CXX)
+project(rimliya-obs VERSION 0.1.3 LANGUAGES C CXX)
 # CMake can interpret UTF-8 diagnostics from the Chinese toolchain as CP936.
 # Ninja then silently ignores header dependencies. Use the real compiler probe.
 if(MSVC AND EXISTS "${CMAKE_CURRENT_BINARY_DIR}/generated/include-prefix.txt")

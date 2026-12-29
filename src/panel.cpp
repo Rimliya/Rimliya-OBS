@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "panel.hpp"
+#include "heading.hpp"
 #include "widgets.hpp"
 #include "chat-ui.hpp"
 #include "app/controller.hpp"
@@ -33,17 +34,6 @@
 namespace studio {
 using Live=kaibo::LiveController;
 using Fn=std::function<void()>;
-class Heading final:public QWidget {
-public:
-    Heading(){setFixedHeight(42);}
-    void paintEvent(QPaintEvent*) override{
-        QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
-        icon(p,Glyph::Logo,{14,21},26,ink.sun);
-        type(p,{35,0,105,40},"RIMLIYA",17,ink.white,800);
-        type(p,{111,2,62,40},"STUDIO",11,QColor("#aab4bc"),600,Qt::AlignVCenter|Qt::AlignLeft,true);
-        if(width()>=249) type(p,{double(width()-78),1,78,40},QTime::currentTime().toString("HH:mm:ss"),12,ink.white,500,right,true);
-    }
-};
 class Artwork final:public QWidget {
 public:
     Artwork(){setFixedHeight(160);}
@@ -246,7 +236,7 @@ class Panel final : public QWidget {
             auto *group=card(form);
             auto *settings=new QWidget;auto *rows=column(settings,12,5);
             auto *name=label(i?"发送名称与分组":"发送名称","key");
-            name->setFixedHeight(19);rows->addWidget(name);
+            name->setMinimumHeight(19);rows->addWidget(name);
             names[i]=field(QString("outputName%1").arg(i),routes[i]+" 发送名称",list[i]);
             names[i]->setEnabled(!i||readyNdi());rows->addWidget(names[i]);
             if (i) {
@@ -383,7 +373,7 @@ class Panel final : public QWidget {
         }
         const auto &s=live->state();
         const QString push=streaming?(s.streamTargetIsBilibili?"B 站推流中":"其他推流中"):s.streamStarting?"连接中":"未推流";
-        room.sub->setText(safeElide(room.sub,roomState()+" · "+push));
+        setStatusText(room.sub,roomState()+" · "+push);
         accountButton->label(s.auth==Live::Auth::SignedOut?"去登录":"直播间");
         recButton->setEnabled(!pendingRec);
         if(!recording)recordConfirm=false;
@@ -396,8 +386,8 @@ class Panel final : public QWidget {
             const auto rate=video?video_output_get_frame_rate(video):0;
             const int sec=rate>0?int(total/rate):0;
             const auto elapsed=QString("%1:%2:%3").arg(sec/3600,2,10,QLatin1Char('0')).arg(sec/60%60,2,10,QLatin1Char('0')).arg(sec%60,2,10,QLatin1Char('0'));
-            record.sub->setText(safeElide(record.sub,(obs_frontend_recording_paused()?"暂停 ":"")+elapsed));
-        } else record.sub->setText("未录制");
+            setStatusText(record.sub,(obs_frontend_recording_paused()?"暂停 ":"")+elapsed);
+        } else setStatusText(record.sub,"未录制");
         const auto dropped=stream&&streaming?QString::number(obs_output_get_frames_dropped(stream)):"—";
         const auto skipped=video?QString::number(video_output_get_skipped_frames(video)):"—";
         detailText->setToolTip("渲染和编码从上次重置视频起计。网络统计仅包括本次推流。");
@@ -414,7 +404,7 @@ class Panel final : public QWidget {
             if(!transitioning[i])toggles[i]->setChecked(on);
             toggles[i]->setEnabled(available&&!transitioning[i]);
             const auto hint=available?(on?"发送中 · "+namesText[i]:hints[i]):"需要 NDI Runtime 6.3+";
-            status[i]->setText(safeElide(status[i],hint));
+            setStatusText(status[i],hint);
             const auto color="color:"+(on?ink.ok:ink.dim).name()+";";
             if (status[i]->styleSheet()!=color)status[i]->setStyleSheet(color);
         }

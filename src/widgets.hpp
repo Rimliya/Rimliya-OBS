@@ -14,8 +14,21 @@ inline QVBoxLayout *column(QWidget *w,int m=0,int gap=0){
 inline QHBoxLayout *row(QWidget *w,int m=0,int gap=0) {
     auto l=new QHBoxLayout(w);l->setContentsMargins(m,0,m,0);l->setSpacing(gap);return l;
 }
+// Keep QLabel's layout, accessibility and theme palette. Elide the current
+// full string while painting so a resize never leaves stale, truncated text.
+class PanelLabel final : public QLabel {
+public:
+    using QLabel::QLabel;
+    void paintEvent(QPaintEvent *event) override {
+        QFrame::paintEvent(event);
+        QPainter painter(this);
+        panelText(painter,contentsRect(),text(),smoothFont(font()),palette().color(foregroundRole()),
+                  QStyle::visualAlignment(layoutDirection(),alignment()),wordWrap());
+    }
+};
 inline QLabel *label(QString text,QString style="key"){
-    auto *l=new QLabel(text);
+    auto *l=new PanelLabel(text);
+    l->setFont(smoothFont(l->font()));
     l->setObjectName(style);l->setTextFormat(Qt::PlainText);
     l->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
     return l;
@@ -37,7 +50,8 @@ inline Line item(QWidget *tile,Glyph glyph,QString name,QString detail={},QColor
     auto *labels=new QVBoxLayout;labels->setSpacing(1);labels->setContentsMargins(0,7,0,7);
     auto *a=label(name),*b=label(detail,"caption");b->setVisible(!detail.isEmpty());
     labels->addWidget(a);labels->addWidget(b);r->addLayout(labels,1);
-    w->setFixedHeight(detail.isEmpty()?44:57);
+    w->setMinimumHeight(detail.isEmpty()?44:57);
+    w->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Fixed);
     tile->layout()->addWidget(w);
     return {a,b,r};
 }
@@ -48,8 +62,8 @@ inline QWidget *section(QVBoxLayout *page,QString name,QString en,Button *tail=n
     page->addWidget(wrap);return wrap;
 }
 inline QString owned(char *s){QString t=QString::fromUtf8(s?s:""); bfree(s);return t;}
-inline QString safeElide(QLabel *l,QString str) {
+inline void setStatusText(QLabel *l,const QString &str) {
+    l->setText(str);
     l->setToolTip(str);
-    return l->fontMetrics().elidedText(str,Qt::ElideRight,std::max(48,l->width()));
 }
 }
